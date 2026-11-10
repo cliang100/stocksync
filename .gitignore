@@ -1,0 +1,16 @@
+# env and secrets
+.env
+.env.*
+!.env.example
+
+# editors
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
