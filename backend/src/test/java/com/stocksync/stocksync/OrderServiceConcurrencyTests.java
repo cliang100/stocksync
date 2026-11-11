@@ -10,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +38,16 @@ class OrderServiceConcurrencyTests {
     @Autowired
     OrderRepository orderRepository;
 
+    private static int userSeq;
+    private Long ownerId;
+
+    @BeforeEach
+    void createOwner() {
+        ownerId = jdbc.queryForObject(
+                "INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id",
+                (rs, rowNum) -> rs.getLong(1), "owner" + userSeq++ + "@example.com", "hash");
+    }
+
     @Test
     void concurrencyReservesExactlyTen() throws Exception {
         Long productId = insertProduct("SKU-CONC", "Widget");
@@ -54,7 +65,7 @@ class OrderServiceConcurrencyTests {
             futures.add(executor.submit(() -> {
                 latch.await();
                 return orderService.placeOrder("shopify", "EXT-CONC-" + index,
-                        List.of(new OrderService.ItemRequest(productId, 1)));
+                        List.of(new OrderService.ItemRequest(productId, 1)), ownerId);
             }));
         }
 
@@ -99,7 +110,7 @@ class OrderServiceConcurrencyTests {
             futures.add(executor.submit(() -> {
                 latch.await();
                 return orderService.placeOrder("shopify", "EXT-IDEMP-1",
-                        List.of(new OrderService.ItemRequest(productId, 2)));
+                        List.of(new OrderService.ItemRequest(productId, 2)), ownerId);
             }));
         }
 
@@ -132,7 +143,7 @@ class OrderServiceConcurrencyTests {
                 List.of(
                         new OrderService.ItemRequest(product1Id, 5),
                         new OrderService.ItemRequest(product2Id, 5)
-                ));
+                ), ownerId);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
 
@@ -149,7 +160,7 @@ class OrderServiceConcurrencyTests {
 
     private Long insertProduct(String sku, String name) {
         return jdbc.queryForObject(
-                "INSERT INTO products (sku, name) VALUES (?, ?) RETURNING id",
-                (rs, rowNum) -> rs.getLong(1), sku, name);
+                "INSERT INTO products (sku, name, owner_id) VALUES (?, ?, ?) RETURNING id",
+                (rs, rowNum) -> rs.getLong(1), sku, name, ownerId);
     }
 }

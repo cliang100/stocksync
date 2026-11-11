@@ -12,8 +12,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -35,10 +37,97 @@ class ApiIntegrationTests {
     ObjectMapper objectMapper;
 
     @Test
+    void signupSuccessReturns201() throws Exception {
+        String json = objectMapper.writeValueAsString(new SignupRequest("alice@example.com", "password123"));
+        var result = mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                .andExpect(status().isCreated())
+                .andReturn();
+        SignupResponse response = objectMapper.readValue(
+                result.getResponse().getContentAsString(), SignupResponse.class);
+        assertThat(response.id()).isNotNull();
+        assertThat(response.email()).isEqualTo("alice@example.com");
+    }
+
+    @Test
+    void duplicateEmailReturns409() throws Exception {
+        String json = objectMapper.writeValueAsString(new SignupRequest("bob@example.com", "password123"));
+        mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void loginWithWrongPasswordReturns401() throws Exception {
+        String signupJson = objectMapper.writeValueAsString(new SignupRequest("carol@example.com", "password123"));
+        mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(signupJson))
+                .andExpect(status().isCreated());
+
+        String loginJson = objectMapper.writeValueAsString(new LoginRequest("carol@example.com", "wrongpassword"));
+        var result = mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+        String body = result.getResponse().getContentAsString();
+        assertThat(body).contains("Invalid email or password");
+    }
+
+    @Test
+    void requestWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(get("/products")).andExpect(status().isUnauthorized());
+    }
+
+    private String signUpAndLogin(String email, String password) throws Exception {
+        String signupJson = objectMapper.writeValueAsString(new SignupRequest(email, password));
+        mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(signupJson))
+                .andExpect(status().isCreated());
+        String loginJson = objectMapper.writeValueAsString(new LoginRequest(email, password));
+        MvcResult loginResult = mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson))
+                .andExpect(status().isOk())
+                .andReturn();
+        LoginResponse loginResponse = objectMapper.readValue(
+                loginResult.getResponse().getContentAsString(), LoginResponse.class);
+        return loginResponse.token();
+    }
+
+    private HttpHeaders authHeaders(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return headers;
+    }
+
+    private Long createProduct(String token, String sku, String name, int onHand) throws Exception {
+        String json = objectMapper.writeValueAsString(new ProductRequest(sku, name, onHand));
+        MvcResult result = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readValue(
+                result.getResponse().getContentAsString(), ProductResponse.class).id();
+    }
+
+    @Test
     void createProductAndReadBack() throws Exception {
+        String token = signUpAndLogin("alice-products@example.com", "password123");
         String requestJson = objectMapper.writeValueAsString(new ProductRequest("SKU-1", "Widget", 100));
 
         var createResult = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestJson))
                 .andExpect(status().isCreated())
@@ -53,7 +142,7 @@ class ApiIntegrationTests {
         assertThat(created.available()).isEqualTo(100);
         assertThat(created.id()).isNotNull();
 
-        var getResult = mockMvc.perform(get("/products/" + created.id()))
+        var getResult = mockMvc.perform(get("/products/" + created.id()).headers(authHeaders(token)))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -66,22 +155,28 @@ class ApiIntegrationTests {
 
     @Test
     void duplicateSkuReturns409() throws Exception {
+        String token = signUpAndLogin("alice-dup@example.com", "password123");
         String requestJson = objectMapper.writeValueAsString(new ProductRequest("SKU-DUP", "Widget", 50));
 
         mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestJson))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestJson))
                 .andExpect(status().isConflict());
     }
+
     @Test
     void orderConfirmedReturns201() throws Exception {
+        String token = signUpAndLogin("alice-orders@example.com", "password123");
         String productJson = objectMapper.writeValueAsString(new ProductRequest("SKU-ORD", "Widget", 100));
         var productResult = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(productJson))
                 .andExpect(status().isCreated())
@@ -97,6 +192,7 @@ class ApiIntegrationTests {
         String orderJson = objectMapper.writeValueAsString(orderRequest);
 
         var result = mockMvc.perform(post("/orders")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson))
                 .andExpect(status().isCreated())
@@ -113,8 +209,10 @@ class ApiIntegrationTests {
 
     @Test
     void orderExceedingStockReturns409() throws Exception {
+        String token = signUpAndLogin("alice-low@example.com", "password123");
         String productJson = objectMapper.writeValueAsString(new ProductRequest("SKU-LOW", "Widget", 5));
         var productResult = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(productJson))
                 .andExpect(status().isCreated())
@@ -130,6 +228,7 @@ class ApiIntegrationTests {
         String orderJson = objectMapper.writeValueAsString(orderRequest);
 
         var result = mockMvc.perform(post("/orders")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson))
                 .andExpect(status().isConflict())
@@ -142,8 +241,10 @@ class ApiIntegrationTests {
 
     @Test
     void replayedExternalOrderIdReturns200NoExtraReservation() throws Exception {
+        String token = signUpAndLogin("alice-replay@example.com", "password123");
         String productJson = objectMapper.writeValueAsString(new ProductRequest("SKU-REPLAY", "Widget", 100));
         var productResult = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(productJson))
                 .andExpect(status().isCreated())
@@ -159,6 +260,7 @@ class ApiIntegrationTests {
         String orderJson = objectMapper.writeValueAsString(orderRequest);
 
         var firstResult = mockMvc.perform(post("/orders")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson))
                 .andExpect(status().isCreated())
@@ -168,6 +270,7 @@ class ApiIntegrationTests {
         assertThat(firstOrder.status()).isEqualTo("CONFIRMED");
 
         var replayResult = mockMvc.perform(post("/orders")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(orderJson))
                 .andExpect(status().isOk())
@@ -177,7 +280,7 @@ class ApiIntegrationTests {
         assertThat(replayOrder.id()).isEqualTo(firstOrder.id());
         assertThat(replayOrder.status()).isEqualTo("CONFIRMED");
 
-        var productGetResult = mockMvc.perform(get("/products/" + product.id()))
+        var productGetResult = mockMvc.perform(get("/products/" + product.id()).headers(authHeaders(token)))
                 .andExpect(status().isOk())
                 .andReturn();
         ProductResponse fetchedProduct = objectMapper.readValue(
@@ -188,9 +291,11 @@ class ApiIntegrationTests {
 
     @Test
     void validationFailureReturns400WithFieldErrors() throws Exception {
+        String token = signUpAndLogin("alice-validation@example.com", "password123");
         String invalidJson = objectMapper.writeValueAsString(new ProductRequest(null, "", -5));
 
         var result = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(invalidJson))
                 .andExpect(status().isBadRequest())
@@ -201,5 +306,42 @@ class ApiIntegrationTests {
         assertThat(body).contains("sku");
         assertThat(body).contains("name");
         assertThat(body).contains("onHand");
+    }
+
+    @Test
+    void userAGetUserBProductReturns404() throws Exception {
+        String tokenA = signUpAndLogin("userA@example.com", "password123");
+        Long productIdA = createProduct(tokenA, "SKU-A", "Product A", 100);
+
+        String tokenB = signUpAndLogin("userB@example.com", "password123");
+
+        mockMvc.perform(get("/products/" + productIdA).headers(authHeaders(tokenB)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void userAGetUserBOrderReturns404() throws Exception {
+        String tokenA = signUpAndLogin("userA-orders@example.com", "password123");
+        Long productIdA = createProduct(tokenA, "SKU-A-ORD", "Product A", 100);
+
+        PlaceOrderRequest orderRequest = new PlaceOrderRequest(
+                "shopify",
+                "EXT-A-1",
+                List.of(new OrderItemRequest(productIdA, 1))
+        );
+        String orderJson = objectMapper.writeValueAsString(orderRequest);
+        var orderResult = mockMvc.perform(post("/orders")
+                .headers(authHeaders(tokenA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(orderJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        OrderResponse orderA = objectMapper.readValue(
+                orderResult.getResponse().getContentAsString(), OrderResponse.class);
+
+        String tokenB = signUpAndLogin("userB-orders@example.com", "password123");
+
+        mockMvc.perform(get("/orders/" + orderA.id()).headers(authHeaders(tokenB)))
+                .andExpect(status().isNotFound());
     }
 }
