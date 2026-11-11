@@ -19,3 +19,7 @@ docker compose up -d db
 cd backend && ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev
 ```
+
+## Configuration
+
+- `JWT_SECRET` (environment variable): signing secret for HS256 JWTs. Required in production; defaults to `dev-only-secret-change-me-at-least-32-bytes` for local development.
