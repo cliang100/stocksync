@@ -22,6 +22,9 @@ public class Order {
     @Column(name = "external_order_id", nullable = false)
     private String externalOrderId;
 
+    @Column(name = "owner_id", nullable = false)
+    private Long ownerId;
+
     @Column(nullable = false)
     @Enumerated(jakarta.persistence.EnumType.STRING)
     private OrderStatus status;
@@ -51,6 +54,14 @@ public class Order {
 
     public void setExternalOrderId(String externalOrderId) {
         this.externalOrderId = externalOrderId;
+    }
+
+    public Long getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(Long ownerId) {
+        this.ownerId = ownerId;
     }
 
     public OrderStatus getStatus() {

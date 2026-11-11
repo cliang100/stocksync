@@ -21,6 +21,9 @@ public class Product {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "owner_id", nullable = false)
+    private Long ownerId;
+
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -46,6 +49,14 @@ public class Product {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public Long getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(Long ownerId) {
+        this.ownerId = ownerId;
     }
 
     public OffsetDateTime getCreatedAt() {
