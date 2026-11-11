@@ -21,10 +21,11 @@ public class ProductService {
     }
 
     @Transactional
-    public ProductResponse createProduct(ProductRequest request) {
+    public ProductResponse createProduct(ProductRequest request, Long ownerId) {
         Product product = new Product();
         product.setSku(request.sku());
         product.setName(request.name());
+        product.setOwnerId(ownerId);
 
         try {
             product = productRepository.saveAndFlush(product);
@@ -43,8 +44,8 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductResponse> listProducts() {
-        List<Product> products = productRepository.findAll();
+    public List<ProductResponse> listProducts(Long ownerId) {
+        List<Product> products = productRepository.findByOwnerId(ownerId);
         List<Inventory> inventories = inventoryRepository.findAll();
         Map<Long, Inventory> inventoryMap = inventories.stream()
                 .collect(Collectors.toMap(Inventory::getProductId, i -> i));
@@ -55,16 +56,16 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public ProductResponse getProduct(Long id) {
-        Product product = productRepository.findById(id)
+    public ProductResponse getProduct(Long id, Long ownerId) {
+        Product product = productRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ProductNotFoundException(id));
         Inventory inventory = inventoryRepository.findById(id).orElse(null);
         return toResponse(product, inventory);
     }
 
     @Transactional
-    public ProductResponse updateStock(Long id, Integer onHand) {
-        Product product = productRepository.findById(id)
+    public ProductResponse updateStock(Long id, Long ownerId, Integer onHand) {
+        Product product = productRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ProductNotFoundException(id));
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ProductNotFoundException(id));

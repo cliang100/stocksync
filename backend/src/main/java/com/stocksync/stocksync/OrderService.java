@@ -19,24 +19,34 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final InventoryRepository inventoryRepository;
+    private final ProductRepository productRepository;
 
     public OrderService(PlatformTransactionManager transactionManager,
                         OrderRepository orderRepository,
                         OrderItemRepository orderItemRepository,
-                        InventoryRepository inventoryRepository) {
+                        InventoryRepository inventoryRepository,
+                        ProductRepository productRepository) {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.inventoryRepository = inventoryRepository;
+        this.productRepository = productRepository;
     }
 
-    public Order placeOrder(String channel, String externalOrderId, List<ItemRequest> items) {
+    public Order placeOrder(String channel, String externalOrderId, List<ItemRequest> items, Long ownerId) {
         try {
             return transactionTemplate.execute(status -> {
-                Optional<Order> existing = orderRepository.findByChannelAndExternalOrderId(channel, externalOrderId);
+                Optional<Order> existing = orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId);
                 if (existing.isPresent()) {
                     return existing.get();
+                }
+
+                // Every item's product must belong to the caller.
+                for (ItemRequest item : items) {
+                    if (!productRepository.existsByIdAndOwnerId(item.productId(), ownerId)) {
+                        throw new ProductNotFoundException(item.productId());
+                    }
                 }
 
                 List<ItemRequest> sorted = items.stream()
@@ -54,6 +64,7 @@ public class OrderService {
                 Order order = new Order();
                 order.setChannel(channel);
                 order.setExternalOrderId(externalOrderId);
+                order.setOwnerId(ownerId);
                 order.setStatus(OrderStatus.CONFIRMED);
                 Order saved = orderRepository.saveAndFlush(order);
 
@@ -70,30 +81,31 @@ public class OrderService {
                 return saved;
             });
         } catch (InsufficientStockException e) {
-            return saveRejected(channel, externalOrderId);
+            return saveRejected(channel, externalOrderId, ownerId);
         } catch (DataIntegrityViolationException e) {
-            return orderRepository.findByChannelAndExternalOrderId(channel, externalOrderId)
+            return orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId)
                     .orElseThrow(() -> new IllegalStateException("Duplicate order not found after unique violation", e));
         }
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    Order saveRejected(String channel, String externalOrderId) {
+    Order saveRejected(String channel, String externalOrderId, Long ownerId) {
         Order order = new Order();
         order.setChannel(channel);
         order.setExternalOrderId(externalOrderId);
+        order.setOwnerId(ownerId);
         order.setStatus(OrderStatus.REJECTED);
         return orderRepository.save(order);
     }
 
     @Transactional(readOnly = true)
-    public Optional<Order> findByChannelAndExternalOrderId(String channel, String externalOrderId) {
-        return orderRepository.findByChannelAndExternalOrderId(channel, externalOrderId);
+    public Optional<Order> findByChannelAndExternalOrderId(String channel, String externalOrderId, Long ownerId) {
+        return orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId);
     }
 
     @Transactional(readOnly = true)
-    public Order getOrder(Long id) {
-        return orderRepository.findById(id)
+    public Order getOrder(Long id, Long ownerId) {
+        return orderRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new OrderNotFoundException(id));
     }
 

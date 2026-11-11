@@ -8,6 +8,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,7 +38,10 @@ public class OrderController {
     }
 
     @PostMapping
-    public ResponseEntity<OrderResponse> placeOrder(@Valid @RequestBody PlaceOrderRequest request) {
+    public ResponseEntity<OrderResponse> placeOrder(@AuthenticationPrincipal Jwt jwt,
+                                                    @Valid @RequestBody PlaceOrderRequest request) {
+        Long ownerId = ownerId(jwt);
+
         // Validate all productIds exist
         for (OrderItemRequest item : request.items()) {
             if (!productRepository.existsById(item.productId())) {
@@ -45,7 +50,7 @@ public class OrderController {
         }
 
         // Idempotent replay: return existing order with 200
-        var existing = orderService.findByChannelAndExternalOrderId(request.channel(), request.externalOrderId());
+        var existing = orderService.findByChannelAndExternalOrderId(request.channel(), request.externalOrderId(), ownerId);
         if (existing.isPresent()) {
             return ResponseEntity.ok(toResponse(existing.get()));
         }
@@ -56,7 +61,8 @@ public class OrderController {
                     request.externalOrderId(),
                     request.items().stream()
                             .map(i -> new OrderService.ItemRequest(i.productId(), i.quantity()))
-                            .toList()
+                            .toList(),
+                    ownerId
             );
 
             if (order.getStatus() == OrderStatus.CONFIRMED) {
@@ -66,7 +72,7 @@ public class OrderController {
             }
         } catch (Exception e) {
             // Race condition: another transaction inserted the same order first
-            var replay = orderService.findByChannelAndExternalOrderId(request.channel(), request.externalOrderId());
+            var replay = orderService.findByChannelAndExternalOrderId(request.channel(), request.externalOrderId(), ownerId);
             if (replay.isPresent()) {
                 return ResponseEntity.ok(toResponse(replay.get()));
             }
@@ -75,20 +81,25 @@ public class OrderController {
     }
 
     @GetMapping
-    public List<OrderResponse> listOrders(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+    public List<OrderResponse> listOrders(@AuthenticationPrincipal Jwt jwt,
+                                          @RequestParam(defaultValue = "0") int page,
+                                          @RequestParam(defaultValue = "20") int size) {
+        Long ownerId = ownerId(jwt);
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        var orders = orderRepository.findAllByOrderByCreatedAtDesc(pageable);
+        var orders = orderRepository.findAllByOwnerIdOrderByCreatedAtDesc(ownerId, pageable);
         return orders.getContent().stream()
                 .map(this::toResponse)
                 .toList();
     }
 
     @GetMapping("/{id}")
-    public OrderResponse getOrder(@PathVariable Long id) {
-        Order order = orderService.getOrder(id);
+    public OrderResponse getOrder(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        Order order = orderService.getOrder(id, ownerId(jwt));
         return toResponse(order);
+    }
+
+    private Long ownerId(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
     }
 
     private OrderResponse toResponse(Order order) {
