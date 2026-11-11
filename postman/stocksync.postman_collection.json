@@ -1,0 +1,82 @@
+{
+  "info": {
+    "name": "StockSync smoke tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "baseUrl", "value": "http://localhost:8080" }],
+  "item": [
+    {
+      "name": "1 signup A",
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('runId', Date.now());"] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201', () => pm.response.to.have.status(201));"] } }
+      ],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/auth/signup", "body": { "mode": "raw", "raw": "{\"email\":\"a{{runId}}@test.com\",\"password\":\"password1\"}" } }
+    },
+    {
+      "name": "2 signup A duplicate",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('409', () => pm.response.to.have.status(409));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/auth/signup", "body": { "mode": "raw", "raw": "{\"email\":\"a{{runId}}@test.com\",\"password\":\"password1\"}" } }
+    },
+    {
+      "name": "3 login wrong password",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('401', () => pm.response.to.have.status(401));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/auth/login", "body": { "mode": "raw", "raw": "{\"email\":\"a{{runId}}@test.com\",\"password\":\"wrongpass1\"}" } }
+    },
+    {
+      "name": "4 login A",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('token', pm.response.json().token);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/auth/login", "body": { "mode": "raw", "raw": "{\"email\":\"a{{runId}}@test.com\",\"password\":\"password1\"}" } }
+    },
+    {
+      "name": "5 products without token",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('401', () => pm.response.to.have.status(401));"] } }],
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/products" }
+    },
+    {
+      "name": "6 create product",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('productId', pm.response.json().id);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/products", "body": { "mode": "raw", "raw": "{\"sku\":\"MUG-1\",\"name\":\"Blue Mug\",\"onHand\":3}" } }
+    },
+    {
+      "name": "7 duplicate sku",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('409', () => pm.response.to.have.status(409));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/products", "body": { "mode": "raw", "raw": "{\"sku\":\"MUG-1\",\"name\":\"Blue Mug\",\"onHand\":3}" } }
+    },
+    {
+      "name": "8 order confirmed",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201', () => pm.response.to.have.status(201));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/orders", "body": { "mode": "raw", "raw": "{\"channel\":\"etsy\",\"externalOrderId\":\"e{{runId}}\",\"items\":[{\"productId\":{{productId}},\"quantity\":2}]}" } }
+    },
+    {
+      "name": "9 order replay",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200', () => pm.response.to.have.status(200));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/orders", "body": { "mode": "raw", "raw": "{\"channel\":\"etsy\",\"externalOrderId\":\"e{{runId}}\",\"items\":[{\"productId\":{{productId}},\"quantity\":2}]}" } }
+    },
+    {
+      "name": "10 order sold out",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('409', () => pm.response.to.have.status(409));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/orders", "body": { "mode": "raw", "raw": "{\"channel\":\"etsy\",\"externalOrderId\":\"f{{runId}}\",\"items\":[{\"productId\":{{productId}},\"quantity\":2}]}" } }
+    },
+    {
+      "name": "11 validation error",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('400', () => pm.response.to.have.status(400));", "pm.test('has fieldErrors', () => pm.expect(pm.response.json()).to.have.property('fieldErrors'));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/orders", "body": { "mode": "raw", "raw": "{\"channel\":\"etsy\",\"externalOrderId\":\"g{{runId}}\",\"items\":[]}" } }
+    },
+    {
+      "name": "12 signup B",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('201', () => pm.response.to.have.status(201));"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/auth/signup", "body": { "mode": "raw", "raw": "{\"email\":\"b{{runId}}@test.com\",\"password\":\"password1\"}" } }
+    },
+    {
+      "name": "13 login B",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('200', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('tokenB', pm.response.json().token);"] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/auth/login", "body": { "mode": "raw", "raw": "{\"email\":\"b{{runId}}@test.com\",\"password\":\"password1\"}" } }
+    },
+    {
+      "name": "14 B reads A's product",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('404', () => pm.response.to.have.status(404));"] } }],
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }], "url": "{{baseUrl}}/products/{{productId}}" }
+    }
+  ]
+}
