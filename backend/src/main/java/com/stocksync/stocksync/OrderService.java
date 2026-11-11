@@ -19,19 +19,16 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final InventoryRepository inventoryRepository;
-    private final ProductRepository productRepository;
 
     public OrderService(PlatformTransactionManager transactionManager,
                         OrderRepository orderRepository,
                         OrderItemRepository orderItemRepository,
-                        InventoryRepository inventoryRepository,
-                        ProductRepository productRepository) {
+                        InventoryRepository inventoryRepository) {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.inventoryRepository = inventoryRepository;
-        this.productRepository = productRepository;
     }
 
     public Order placeOrder(String channel, String externalOrderId, List<ItemRequest> items) {
