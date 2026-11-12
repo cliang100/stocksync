@@ -21,6 +21,16 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import com.stocksync.stocksync.auth.LoginRequest;
+import com.stocksync.stocksync.auth.LoginResponse;
+import com.stocksync.stocksync.auth.SignupRequest;
+import com.stocksync.stocksync.auth.SignupResponse;
+import com.stocksync.stocksync.order.OrderItemRequest;
+import com.stocksync.stocksync.order.OrderResponse;
+import com.stocksync.stocksync.order.PlaceOrderRequest;
+import com.stocksync.stocksync.product.ProductRequest;
+import com.stocksync.stocksync.product.ProductResponse;
+
 @Testcontainers
 @SpringBootTest
 @AutoConfigureMockMvc

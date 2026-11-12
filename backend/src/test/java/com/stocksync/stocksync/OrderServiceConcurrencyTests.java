@@ -21,6 +21,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import com.stocksync.stocksync.order.Order;
+import com.stocksync.stocksync.order.OrderRepository;
+import com.stocksync.stocksync.order.OrderService;
+import com.stocksync.stocksync.order.OrderStatus;
+
 @Testcontainers
 @SpringBootTest
 class OrderServiceConcurrencyTests {
