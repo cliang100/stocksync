@@ -29,8 +29,8 @@ public class GlobalErrorHandler {
                 .getFieldErrors()
                 .stream()
                 .collect(Collectors.toMap(
-                        FieldError::getField,
-                        FieldError::getDefaultMessage,
+                        fe -> fe.getField(),
+                        fe -> fe.getDefaultMessage(),
                         (existing, replacement) -> existing,
                         LinkedHashMap::new
                 ));

@@ -55,7 +55,7 @@ public class OrderService {
                 }
 
                 List<ItemRequest> sorted = items.stream()
-                        .sorted(Comparator.comparingLong(ItemRequest::productId))
+                        .sorted(Comparator.comparingLong(i -> i.productId()))
                         .toList();
 
                 for (ItemRequest item : sorted) {

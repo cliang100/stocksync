@@ -51,7 +51,7 @@ public class ProductService {
         List<Product> products = productRepository.findByOwnerId(ownerId);
         List<Inventory> inventories = inventoryRepository.findAll();
         Map<Long, Inventory> inventoryMap = inventories.stream()
-                .collect(Collectors.toMap(Inventory::getProductId, i -> i));
+                .collect(Collectors.toMap(inv -> inv.getProductId(), i -> i));
 
         return products.stream()
                 .map(p -> toResponse(p, inventoryMap.get(p.getId())))
