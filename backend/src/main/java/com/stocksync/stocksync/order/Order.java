@@ -1,5 +1,7 @@
 package com.stocksync.stocksync.order;
 
+import org.hibernate.annotations.Generated;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
@@ -29,6 +31,7 @@ public class Order {
     @Enumerated(jakarta.persistence.EnumType.STRING)
     private OrderStatus status;
 
+    @Generated // filled by the database default, read back after insert
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 

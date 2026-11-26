@@ -251,6 +251,7 @@ class ApiIntegrationTests {
         assertThat(order.externalOrderId()).isEqualTo("EXT-ORD-1");
         assertThat(order.items()).hasSize(1);
         assertThat(order.items().get(0).quantity()).isEqualTo(5);
+        assertThat(order.createdAt()).isNotNull();
     }
 
     @Test
