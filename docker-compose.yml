@@ -14,7 +14,14 @@ services:
       interval: 2s
       retries: 15
 
-  # docker compose --profile full up --build runs the backend too; for development, start only db.
+  # Catches outgoing email locally. Inbox at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  # docker compose --profile full up --build runs the backend too; for development, start only db and mailpit.
   backend:
     build: ./backend
     profiles: ["full"]
@@ -23,9 +30,12 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/stocksync
       SPRING_PROFILES_ACTIVE: dev
+      SPRING_MAIL_HOST: mailpit
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   pgdata:

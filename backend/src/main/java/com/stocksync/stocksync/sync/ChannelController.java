@@ -1,5 +1,8 @@
 package com.stocksync.stocksync.sync;
 
+import com.stocksync.stocksync.user.EmailNotVerifiedException;
+import com.stocksync.stocksync.user.UserRepository;
+
 import java.util.List;
 import java.util.Map;
 
@@ -20,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChannelController {
 
     private final ChannelSyncService service;
+    private final UserRepository userRepository;
 
-    public ChannelController(ChannelSyncService service) {
+    public ChannelController(ChannelSyncService service, UserRepository userRepository) {
         this.service = service;
+        this.userRepository = userRepository;
     }
 
     @GetMapping
@@ -34,6 +39,10 @@ public class ChannelController {
     @PutMapping("/{channel}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void connect(@AuthenticationPrincipal Jwt jwt, @PathVariable Channel channel) {
+        // Connecting is what would touch a real marketplace account, so it needs a verified owner.
+        if (!userRepository.existsByIdAndEmailVerifiedAtIsNotNull(ownerId(jwt))) {
+            throw new EmailNotVerifiedException("connect sales channels");
+        }
         service.connect(ownerId(jwt), channel);
     }
 

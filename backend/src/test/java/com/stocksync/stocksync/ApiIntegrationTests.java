@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import tools.jackson.databind.ObjectMapper;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -49,6 +51,9 @@ class ApiIntegrationTests {
 
     @Autowired
     ObjectMapper objectMapper;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Test
     void signupSuccessReturns201() throws Exception {
@@ -128,6 +133,9 @@ class ApiIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
         String token = objectMapper.readValue(body, LoginResponse.class).token();
         mockMvc.perform(get("/products").headers(authHeaders(token))).andExpect(status().isOk());
+        mockMvc.perform(get("/account").headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verified").value(true));
     }
 
     @Test
@@ -514,6 +522,7 @@ class ApiIntegrationTests {
     @Test
     void channelEndpointsConnectAndListProducts() throws Exception {
         String token = signUpAndLogin("alice-channels@example.com", "password123");
+        jdbc.update("UPDATE users SET email_verified_at = NOW() WHERE email = ?", "alice-channels@example.com");
         Long productId = createProduct(token, "SKU-CH", "Widget", 3);
 
         mockMvc.perform(put("/channels/SHOPIFY").headers(authHeaders(token))).andExpect(status().isNoContent());

@@ -5,6 +5,7 @@ import com.stocksync.stocksync.order.OrderNotFoundException;
 import com.stocksync.stocksync.product.DuplicateSkuException;
 import com.stocksync.stocksync.product.ProductNotFoundException;
 import com.stocksync.stocksync.product.StockBelowReservedException;
+import com.stocksync.stocksync.user.EmailNotVerifiedException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -56,6 +57,11 @@ public class GlobalErrorHandler {
     @ExceptionHandler({DuplicateSkuException.class, StockBelowReservedException.class, OrderNotConfirmedException.class})
     public ResponseEntity<ErrorResponse> handleConflict(RuntimeException ex) {
         return ErrorResponse.entity(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    public ResponseEntity<ErrorResponse> handleNotVerified(EmailNotVerifiedException ex) {
+        return ErrorResponse.entity(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     @ExceptionHandler(TooManyRequestsException.class)

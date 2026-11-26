@@ -428,14 +428,15 @@
       }
     },
     {
-      "name": "15 connect shopify",
+      "name": "15 connect shopify before verifying email",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('204', () => pm.response.to.have.status(204));"
+              "pm.test('403', () => pm.response.to.have.status(403));",
+              "pm.test('asks to verify', () => pm.expect(pm.response.json().message).to.include('Verify your email'));"
             ]
           }
         }
@@ -460,7 +461,7 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('200', () => pm.response.to.have.status(200));",
-              "pm.test('shopify connected', () => pm.expect(pm.response.json().find(c => c.channel === 'SHOPIFY').connected).to.be.true);"
+              "pm.test('shopify not connected', () => pm.expect(pm.response.json().find(c => c.channel === 'SHOPIFY').connected).to.be.false);"
             ]
           }
         }

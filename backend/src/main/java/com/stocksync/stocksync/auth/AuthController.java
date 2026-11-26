@@ -7,6 +7,7 @@ import com.stocksync.stocksync.user.UserRepository;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -32,6 +33,7 @@ public class AuthController {
     private final UserRepository userRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
+    private final EmailVerification verification;
     private final RateLimiter rateLimiter;
     private final int signupsPerHour;
     private final int loginsPerMinute;
@@ -41,6 +43,7 @@ public class AuthController {
     public AuthController(UserRepository userRepository,
                           BCryptPasswordEncoder passwordEncoder,
                           JwtEncoder jwtEncoder,
+                          EmailVerification verification,
                           RateLimiter rateLimiter,
                           @Value("${stocksync.rate-limit.signups-per-hour}") int signupsPerHour,
                           @Value("${stocksync.rate-limit.logins-per-minute}") int loginsPerMinute,
@@ -48,6 +51,7 @@ public class AuthController {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
+        this.verification = verification;
         this.rateLimiter = rateLimiter;
         this.signupsPerHour = signupsPerHour;
         this.loginsPerMinute = loginsPerMinute;
@@ -67,6 +71,7 @@ public class AuthController {
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user = userRepository.saveAndFlush(user);
+        verification.sendLink(user);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new SignupResponse(user.getId(), user.getEmail()));
     }
@@ -85,6 +90,15 @@ public class AuthController {
         return ResponseEntity.ok(new LoginResponse(token));
     }
 
+    /** The link from the verification email. Works without signing in, since it may be opened on another device. */
+    @PostMapping("/verify")
+    public ResponseEntity<?> verify(@Valid @RequestBody VerifyEmailRequest request) {
+        if (!verification.verify(request.token())) {
+            return ErrorResponse.entity(HttpStatus.BAD_REQUEST, "This verification link is invalid or has expired");
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     /** Creates a throwaway account and signs it in, so visitors can try the app without registering. */
     @PostMapping("/demo")
     public ResponseEntity<LoginResponse> demo(HttpServletRequest http) {
@@ -94,6 +108,7 @@ public class AuthController {
         user.setEmail("demo-" + UUID.randomUUID().toString().substring(0, 12) + "@demo.stocksync.dev");
         // Nobody knows this password; the account is only reachable through the token returned here.
         user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+        user.setEmailVerifiedAt(OffsetDateTime.now()); // there's no inbox to verify
         user = userRepository.saveAndFlush(user);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(issueToken(user.getId())));
