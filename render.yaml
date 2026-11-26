@@ -16,3 +16,17 @@ services:
         sync: false
       - key: DATABASE_PASSWORD
         sync: false
+      # The Netlify URL; verification emails link here.
+      - key: APP_URL
+        sync: false
+      # SMTP, e.g. smtp.resend.com / 587 / resend / <API key>. Leave them unset to log links instead.
+      - key: SPRING_MAIL_HOST
+        sync: false
+      - key: SPRING_MAIL_PORT
+        sync: false
+      - key: SPRING_MAIL_USERNAME
+        sync: false
+      - key: SPRING_MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false

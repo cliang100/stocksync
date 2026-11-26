@@ -11,6 +11,7 @@ Inventory and order hub for sellers who list the same products on several sales 
 - **Order lifecycle.** Confirmed orders can be fulfilled (the units leave on-hand stock) or cancelled (the reservation is released).
 - **Channel sync.** Connect Shopify, Amazon or eBay (simulated), and a background worker keeps each one showing the right available quantity, with retries and backoff when a channel fails.
 - **Multi-tenant.** Every product, order and channel belongs to the signed-in user. Other users' IDs return 404.
+- **Account protection.** Signup and login are rate limited per IP, throwaway email domains are refused, and connecting a channel needs a verified email address.
 - **Demo mode.** "Try the demo" creates a private sample account, so nobody has to sign up to look around.
 
 ## Stack
@@ -70,6 +71,13 @@ Each product has one row in `channel_listings` per connected channel.
 
 Ten stock changes in a row become one push of the latest number. A worker that crashes mid-push loses its 30-second claim, and the listing becomes due again. Channels are simulated by `MockChannelClient`, which fails 10% of pushes on purpose so retries are visible.
 
+### Accounts
+
+- **Rate limits.** 5 signups an hour and 10 logins a minute per IP address; over that, the API answers `429` with `Retry-After`. Counts are fixed windows kept in memory.
+- **Disposable emails.** Signup refuses addresses at about 40 common throwaway providers, and their subdomains.
+- **Email verification.** Signup emails a one-time link that lasts 24 hours. Only a SHA-256 hash of the token is stored, so a database leak doesn't expose working links. New accounts can sign in and look around right away, like Slack or GitHub, but connecting a sales channel returns `403` until the address is verified. Verification emails can be resent 3 times an hour, and each resend replaces the old link.
+- **Demo accounts** are created by the server (`POST /auth/demo`) and start out verified, since there's no inbox behind them.
+
 ## API
 
 All endpoints except `/auth/*` and `/actuator/health` need `Authorization: Bearer <token>` from `/auth/login`. Errors use one shape: `{ status, error, message, fieldErrors }`.
@@ -78,6 +86,10 @@ All endpoints except `/auth/*` and `/actuator/health` need `Authorization: Beare
 |---|---|---|
 | `POST` | `/auth/signup` | Create an account |
 | `POST` | `/auth/login` | Get a JWT (valid 1 hour) |
+| `POST` | `/auth/verify` | Verify an email with the token from the link |
+| `POST` | `/auth/demo` | Create a demo account and get its JWT |
+| `GET` | `/account` | The signed-in user's email and verification status |
+| `POST` | `/account/verification-email` | Send a new verification link |
 | `GET` | `/products` | List products with stock and channel status |
 | `POST` | `/products` | Create a product with starting stock |
 | `GET` | `/products/{id}` | Get one product |
@@ -88,7 +100,7 @@ All endpoints except `/auth/*` and `/actuator/health` need `Authorization: Beare
 | `POST` | `/orders/{id}/fulfill` | Ship a confirmed order |
 | `POST` | `/orders/{id}/cancel` | Cancel a confirmed order |
 | `GET` | `/channels` | Channels with connection status and sync counts |
-| `PUT` | `/channels/{channel}` | Connect `SHOPIFY`, `AMAZON` or `EBAY` |
+| `PUT` | `/channels/{channel}` | Connect `SHOPIFY`, `AMAZON` or `EBAY` (needs a verified email) |
 | `DELETE` | `/channels/{channel}` | Disconnect |
 | `POST` | `/channels/{channel}/retry` | Retry failed pushes |
 
@@ -97,14 +109,16 @@ All endpoints except `/auth/*` and `/actuator/health` need `Authorization: Beare
 Needs Java 25, Node 24 and Docker.
 
 ```bash
-docker compose up -d db
+docker compose up -d db mailpit
 cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # API on :8080
 cd frontend && npm install && npm run dev                             # UI on :5173
 ```
 
 Or run the backend in Docker too: `docker compose --profile full up --build`.
 
-The `dev` profile supplies a development JWT secret. Without it the app refuses to start, so a deployment can't run on a known key by accident.
+Emails don't leave your machine: Mailpit catches them, and you can read them at http://localhost:8025 to click verification links.
+
+The `dev` profile supplies a development JWT secret and points email at Mailpit. Without it the app refuses to start, so a deployment can't run on a known key by accident.
 
 ### Configuration
 
@@ -115,6 +129,9 @@ The `dev` profile supplies a development JWT secret. Without it the app refuses 
 | `DATABASE_USERNAME` | `stocksync` | Database user |
 | `DATABASE_PASSWORD` | `stocksync` | Database password |
 | `PORT` | `8080` | HTTP port |
+| `APP_URL` | `http://localhost:5173` | Frontend address that verification links point to |
+| `MAIL_FROM` | `StockSync <no-reply@stocksync.dev>` | Sender of verification emails |
+| `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | unset | SMTP server. Without a host, verification links are written to the log instead of emailed |
 
 ## Tests
 
@@ -122,9 +139,10 @@ The `dev` profile supplies a development JWT secret. Without it the app refuses 
 cd backend && ./mvnw test     # needs Docker for Testcontainers
 ```
 
-43 tests, most of them against a real PostgreSQL in Testcontainers:
+51 tests, most of them against a real PostgreSQL in Testcontainers:
 
 - **API:** auth, validation, error responses, ownership checks, idempotent replays, fulfill and cancel.
+- **Accounts:** rate limits, disposable domains, and the verification flow (links work once, expire, and are replaced on resend; channels stay locked until verified).
 - **Concurrency:** 200 threads racing for 10 units, 50 identical orders at once, a fulfill and a cancel racing on the same order.
 - **Channel sync:** a change landing during a push is sent again, many changes collapse into one push, retries give up after six attempts, parallel workers push each listing exactly once.
 - **Schema:** the database constraints themselves.
@@ -136,7 +154,8 @@ CI also runs the Postman collection against the built jar, lints and builds the 
 Free tiers that don't expire: the API on Render, Postgres on Neon, the UI on Netlify.
 
 1. **Neon:** create a project and copy the connection details. The JDBC URL is `jdbc:postgresql://<host>/<database>?sslmode=require`; the user and password go in their own variables.
-2. **Render:** create a Blueprint from this repo. `render.yaml` builds `backend/Dockerfile`, generates `JWT_SECRET`, and asks for the three database variables. Flyway creates the tables on first start.
+2. **Render:** create a Blueprint from this repo. `render.yaml` builds `backend/Dockerfile`, generates `JWT_SECRET`, and asks for the database variables, `APP_URL` (the Netlify URL) and SMTP settings. Flyway creates the tables on first start.
+   - For email, [Resend](https://resend.com)'s free tier works over SMTP: host `smtp.resend.com`, port `587`, username `resend`, password an API key. Sending from your own domain needs DNS records; until then, leave the SMTP variables unset and the links go to the Render log.
 3. **Netlify:** create a site with base directory `frontend` and set `BACKEND_URL` to the Render URL. The build writes a redirect that proxies `/api/*` to the backend, so the browser only talks to one origin and CORS isn't needed.
 
 Render's free instance sleeps after 15 minutes without traffic, so the first request after that takes about a minute, and the sync worker pauses while it sleeps.
@@ -146,7 +165,10 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 - Channels are simulated. A real integration would need one client per marketplace API, plus OAuth.
 - Each product has one stock count; there are no warehouses or locations.
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
-- Login has no rate limit.
+- Rate limit counts live in memory, so they reset on restart and aren't shared between instances. More than one instance would need them in Redis or Postgres.
+- Behind Netlify's proxy, the API sees Netlify's address rather than the visitor's, so all visitors would share one rate limit bucket. Trusting Netlify's client-IP header, or calling the API directly with CORS, would fix it.
+- The disposable-domain list is short and static. New throwaway providers appear daily, so it only stops casual use.
+- Demo accounts are never cleaned up.
 - All buyers of one product queue on its inventory row. That's the price of the no-oversell guarantee. Orders for different products don't wait on each other.
 
 ## Project structure

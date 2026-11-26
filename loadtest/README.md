@@ -1,6 +1,6 @@
 # Load test: no overselling under contention
 
-`oversell.js` signs up a user, creates one product with 500 units, and sends 2,000 orders for it from 200 concurrent buyers. Every tenth request repeats the previous order ID, like a channel resending a webhook. At the end it checks that exactly 500 units were reserved.
+`oversell.js` creates a demo account, creates one product with 500 units, and sends 2,000 orders for it from 200 concurrent buyers. Every tenth request repeats the previous order ID, like a channel resending a webhook. At the end it checks that exactly 500 units were reserved.
 
 ```bash
 docker compose --profile full up -d --build
