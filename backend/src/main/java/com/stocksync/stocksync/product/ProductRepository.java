@@ -11,5 +11,5 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     boolean existsByIdAndOwnerId(Long id, Long ownerId);
 
-    List<Product> findByOwnerId(Long ownerId);
+    List<Product> findByOwnerIdOrderById(Long ownerId);
 }

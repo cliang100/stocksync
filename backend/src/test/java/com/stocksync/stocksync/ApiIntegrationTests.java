@@ -3,6 +3,7 @@ package com.stocksync.stocksync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import tools.jackson.databind.ObjectMapper;
@@ -379,6 +380,43 @@ class ApiIntegrationTests {
                 .andReturn().getResponse().getContentAsString(), OrderResponse[].class);
         assertThat(orders).extracting(OrderResponse::externalOrderId).containsExactly("EXT-LIST-2", "EXT-LIST-1");
         assertThat(orders[0].items()).singleElement().extracting(OrderItemResponse::quantity).isEqualTo(2);
+    }
+
+    @Test
+    void stockCannotDropBelowReserved() throws Exception {
+        String token = signUpAndLogin("alice-stock@example.com", "password123");
+        Long productId = createProduct(token, "SKU-STOCK", "Widget", 10);
+        placeOrder(token, "EXT-STOCK-1", List.of(new OrderItemRequest(productId, 4)), 201);
+
+        mockMvc.perform(put("/products/" + productId + "/stock")
+                .headers(authHeaders(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"onHand\": 3}"))
+                .andExpect(status().isConflict());
+
+        var result = mockMvc.perform(put("/products/" + productId + "/stock")
+                .headers(authHeaders(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"onHand\": 25}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        ProductResponse product = objectMapper.readValue(result.getResponse().getContentAsString(), ProductResponse.class);
+        assertThat(product.onHand()).isEqualTo(25);
+        assertThat(product.available()).isEqualTo(21);
+    }
+
+    @Test
+    void listProductsOnlyShowsOwnProducts() throws Exception {
+        String tokenA = signUpAndLogin("lister-a@example.com", "password123");
+        createProduct(tokenA, "SKU-LA", "Mine", 5);
+        String tokenB = signUpAndLogin("lister-b@example.com", "password123");
+        createProduct(tokenB, "SKU-LB", "Theirs", 7);
+
+        ProductResponse[] products = objectMapper.readValue(mockMvc.perform(get("/products").headers(authHeaders(tokenA)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), ProductResponse[].class);
+        assertThat(products).extracting(ProductResponse::sku).containsExactly("SKU-LA");
+        assertThat(products[0].onHand()).isEqualTo(5);
     }
 
     @Test

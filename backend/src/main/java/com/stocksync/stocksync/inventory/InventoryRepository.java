@@ -1,5 +1,7 @@
 package com.stocksync.stocksync.inventory;
 
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +12,16 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
 
     @Transactional
     @Modifying
-    @Query("UPDATE Inventory i SET i.reserved = i.reserved + :qty WHERE i.productId = :productId AND i.onHand - i.reserved >= :qty")
+    @Query("UPDATE Inventory i SET i.reserved = i.reserved + :qty, i.version = i.version + 1 "
+            + "WHERE i.productId = :productId AND i.onHand - i.reserved >= :qty")
     int reserve(@Param("productId") Long productId, @Param("qty") int qty);
+
+    // One statement, so a reservation can't slip in between the check and the write.
+    @Transactional
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Inventory i SET i.onHand = :onHand, i.version = i.version + 1 "
+            + "WHERE i.productId = :productId AND i.reserved <= :onHand")
+    int setOnHand(@Param("productId") Long productId, @Param("onHand") int onHand);
+
+    List<Inventory> findByProductIdIn(List<Long> productIds);
 }

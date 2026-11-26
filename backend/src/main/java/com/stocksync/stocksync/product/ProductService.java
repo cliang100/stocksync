@@ -48,10 +48,11 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<ProductResponse> listProducts(Long ownerId) {
-        List<Product> products = productRepository.findByOwnerId(ownerId);
-        List<Inventory> inventories = inventoryRepository.findAll();
-        Map<Long, Inventory> inventoryMap = inventories.stream()
-                .collect(Collectors.toMap(inv -> inv.getProductId(), i -> i));
+        List<Product> products = productRepository.findByOwnerIdOrderById(ownerId);
+        Map<Long, Inventory> inventoryMap = inventoryRepository
+                .findByProductIdIn(products.stream().map(Product::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(Inventory::getProductId, inv -> inv));
 
         return products.stream()
                 .map(p -> toResponse(p, inventoryMap.get(p.getId())))
@@ -70,17 +71,11 @@ public class ProductService {
     public ProductResponse updateStock(Long id, Long ownerId, Integer onHand) {
         Product product = productRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ProductNotFoundException(id));
-        Inventory inventory = inventoryRepository.findById(id)
-                .orElseThrow(() -> new ProductNotFoundException(id));
-
-        if (onHand < inventory.getReserved()) {
-            throw new StockBelowReservedException(id, onHand, inventory.getReserved());
+        if (inventoryRepository.setOnHand(id, onHand) == 0) {
+            Inventory current = inventoryRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+            throw new StockBelowReservedException(id, onHand, current.getReserved());
         }
-
-        inventory.setOnHand(onHand);
-        inventoryRepository.save(inventory);
-
-        return toResponse(product, inventory);
+        return toResponse(product, inventoryRepository.findById(id).orElseThrow());
     }
 
     private ProductResponse toResponse(Product product, Inventory inventory) {
