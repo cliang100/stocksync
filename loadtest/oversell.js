@@ -24,9 +24,7 @@ export const options = {
 }
 
 export function setup() {
-  const email = `load-${Date.now()}@example.com`
-  http.post(`${BASE}/auth/signup`, JSON.stringify({ email, password: 'password123' }), { headers: json })
-  const token = http.post(`${BASE}/auth/login`, JSON.stringify({ email, password: 'password123' }), { headers: json }).json('token')
+  const token = http.post(`${BASE}/auth/demo`).json('token')
   const auth = { ...json, Authorization: `Bearer ${token}` }
   http.put(`${BASE}/channels/SHOPIFY`, null, { headers: auth })
   const productId = http.post(`${BASE}/products`, JSON.stringify({ sku: 'LOAD-1', name: 'Hot item', onHand: STOCK }), { headers: auth }).json('id')

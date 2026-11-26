@@ -8,6 +8,7 @@ import com.stocksync.stocksync.user.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -34,6 +35,7 @@ public class AuthController {
     private final RateLimiter rateLimiter;
     private final int signupsPerHour;
     private final int loginsPerMinute;
+    private final int demosPerHour;
     private final String dummyHash;
 
     public AuthController(UserRepository userRepository,
@@ -41,13 +43,15 @@ public class AuthController {
                           JwtEncoder jwtEncoder,
                           RateLimiter rateLimiter,
                           @Value("${stocksync.rate-limit.signups-per-hour}") int signupsPerHour,
-                          @Value("${stocksync.rate-limit.logins-per-minute}") int loginsPerMinute) {
+                          @Value("${stocksync.rate-limit.logins-per-minute}") int loginsPerMinute,
+                          @Value("${stocksync.rate-limit.demos-per-hour}") int demosPerHour) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.rateLimiter = rateLimiter;
         this.signupsPerHour = signupsPerHour;
         this.loginsPerMinute = loginsPerMinute;
+        this.demosPerHour = demosPerHour;
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
     }
 
@@ -79,6 +83,20 @@ public class AuthController {
 
         String token = issueToken(user.getId());
         return ResponseEntity.ok(new LoginResponse(token));
+    }
+
+    /** Creates a throwaway account and signs it in, so visitors can try the app without registering. */
+    @PostMapping("/demo")
+    public ResponseEntity<LoginResponse> demo(HttpServletRequest http) {
+        rateLimiter.check("demo:" + http.getRemoteAddr(), demosPerHour, Duration.ofHours(1));
+
+        User user = new User();
+        user.setEmail("demo-" + UUID.randomUUID().toString().substring(0, 12) + "@demo.stocksync.dev");
+        // Nobody knows this password; the account is only reachable through the token returned here.
+        user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+        user = userRepository.saveAndFlush(user);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(issueToken(user.getId())));
     }
 
     private static String normalize(String email) {

@@ -122,6 +122,15 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void demoCreatesAnAccountAndSignsIn() throws Exception {
+        String body = mockMvc.perform(post("/auth/demo"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readValue(body, LoginResponse.class).token();
+        mockMvc.perform(get("/products").headers(authHeaders(token))).andExpect(status().isOk());
+    }
+
+    @Test
     void unknownRouteReturns404NotAuthError() throws Exception {
         String token = signUpAndLogin("alice-404@example.com", "password123");
         mockMvc.perform(get("/nope").headers(authHeaders(token))).andExpect(status().isNotFound());

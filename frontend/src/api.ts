@@ -89,6 +89,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   signup: (email: string, password: string) => request<{ id: number }>('POST', '/auth/signup', { email, password }),
   login: (email: string, password: string) => request<{ token: string }>('POST', '/auth/login', { email, password }),
+  demo: () => request<{ token: string }>('POST', '/auth/demo'),
 
   products: () => request<Product[]>('GET', '/products'),
   createProduct: (sku: string, name: string, onHand: number) => request<Product>('POST', '/products', { sku, name, onHand }),
@@ -113,12 +114,9 @@ const DEMO_PRODUCTS: [string, string, number][] = [
   ['CAP-NVY', 'Navy cap', 3],
 ]
 
-/** Signs up a throwaway account and fills it with sample data, so visitors can try the app without registering. */
+/** Signs in to a fresh throwaway account and fills it with sample data. */
 export async function startDemo() {
-  const email = `demo-${crypto.randomUUID().slice(0, 12)}@demo.stocksync.dev`
-  const password = crypto.randomUUID()
-  await api.signup(email, password)
-  token.set((await api.login(email, password)).token)
+  token.set((await api.demo()).token)
 
   await Promise.all([api.connect('SHOPIFY'), api.connect('AMAZON')])
   const products: Product[] = []
