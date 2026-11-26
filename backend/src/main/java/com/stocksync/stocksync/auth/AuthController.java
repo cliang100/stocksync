@@ -5,6 +5,7 @@ import com.stocksync.stocksync.user.User;
 import com.stocksync.stocksync.user.UserRepository;
 
 import java.time.Instant;
+import java.util.Locale;
 
 import jakarta.validation.Valid;
 
@@ -26,6 +27,7 @@ public class AuthController {
     private final UserRepository userRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
+    private final String dummyHash;
 
     public AuthController(UserRepository userRepository,
                           BCryptPasswordEncoder passwordEncoder,
@@ -33,16 +35,18 @@ public class AuthController {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
+        this.dummyHash = passwordEncoder.encode("not-a-real-password");
     }
 
     @PostMapping("/signup")
     public ResponseEntity<?> signup(@Valid @RequestBody SignupRequest request) {
-        if (userRepository.findByEmail(request.email()).isPresent()) {
+        String email = normalize(request.email());
+        if (userRepository.findByEmail(email).isPresent()) {
             return ErrorResponse.entity(HttpStatus.CONFLICT, "Email already in use");
         }
 
         User user = new User();
-        user.setEmail(request.email());
+        user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user = userRepository.saveAndFlush(user);
 
@@ -51,13 +55,19 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        User user = userRepository.findByEmail(request.email()).orElse(null);
-        if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        User user = userRepository.findByEmail(normalize(request.email())).orElse(null);
+        // Hash even for unknown emails so response time doesn't reveal which accounts exist.
+        String hash = user != null ? user.getPasswordHash() : dummyHash;
+        if (!passwordEncoder.matches(request.password(), hash) || user == null) {
             return ErrorResponse.entity(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
         String token = issueToken(user.getId());
         return ResponseEntity.ok(new LoginResponse(token));
+    }
+
+    private static String normalize(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private String issueToken(Long userId) {

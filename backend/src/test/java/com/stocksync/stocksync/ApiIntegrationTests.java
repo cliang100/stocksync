@@ -96,6 +96,38 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void emailsAreCaseInsensitive() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new SignupRequest("Dana@Example.com", "password123"))))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new SignupRequest("dana@example.com", "password123"))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginRequest(" DANA@example.com ", "password123"))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void unknownEmailAndWrongPasswordLookTheSame() throws Exception {
+        String body = mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginRequest("nobody@example.com", "password123"))))
+                .andExpect(status().isUnauthorized())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("Invalid email or password");
+    }
+
+    @Test
+    void unknownRouteReturns404NotAuthError() throws Exception {
+        String token = signUpAndLogin("alice-404@example.com", "password123");
+        mockMvc.perform(get("/nope").headers(authHeaders(token))).andExpect(status().isNotFound());
+    }
+
+    @Test
     void requestWithoutTokenReturns401() throws Exception {
         mockMvc.perform(get("/products")).andExpect(status().isUnauthorized());
     }

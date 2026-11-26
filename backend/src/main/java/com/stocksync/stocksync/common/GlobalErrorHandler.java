@@ -9,6 +9,8 @@ import com.stocksync.stocksync.product.StockBelowReservedException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @RestControllerAdvice
 public class GlobalErrorHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalErrorHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
@@ -51,6 +55,15 @@ public class GlobalErrorHandler {
     @ExceptionHandler({DuplicateSkuException.class, StockBelowReservedException.class, OrderNotConfirmedException.class})
     public ResponseEntity<ErrorResponse> handleConflict(RuntimeException ex) {
         return ErrorResponse.entity(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) throws Exception {
+        if (ex instanceof org.springframework.web.ErrorResponse) {
+            throw ex; // Spring's own exceptions (404, 405, 415...) already carry a status
+        }
+        log.error("Unhandled error", ex);
+        return ErrorResponse.entity(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
