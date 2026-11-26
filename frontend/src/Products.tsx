@@ -22,9 +22,9 @@ export default function Products({ data, refresh }: Props) {
               <tr>
                 <th>SKU</th>
                 <th>Name</th>
+                <th className="num">Available</th>
                 <th className="num">On hand</th>
                 <th className="num">Reserved</th>
-                <th className="num">Available</th>
                 <th>Channels</th>
               </tr>
             </thead>
@@ -33,9 +33,9 @@ export default function Products({ data, refresh }: Props) {
                 <tr key={p.id}>
                   <td className="mono">{p.sku}</td>
                   <td>{p.name}</td>
+                  <td className="num strong">{p.available}</td>
                   <td className="num"><StockCell product={p} refresh={refresh} /></td>
                   <td className="num">{p.reserved}</td>
-                  <td className="num strong">{p.available}</td>
                   <td>
                     {p.listings.length === 0
                       ? <span className="muted">{anyChannel ? '—' : 'No channels connected'}</span>

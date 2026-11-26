@@ -52,6 +52,7 @@ input, select {
   border-radius: 6px;
   background: var(--surface);
   min-width: 0;
+  height: 38px;
 }
 input:focus-visible, select:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
@@ -111,7 +112,7 @@ tbody tr:last-child td { border-bottom: none; }
 td.actions { display: flex; gap: 6px; justify-content: flex-end; }
 
 .inline { display: inline-flex; gap: 6px; align-items: center; }
-.inline input { width: 80px; padding: 3px 6px; }
+.inline input { width: 80px; padding: 3px 6px; height: auto; }
 
 .badges { display: flex; flex-wrap: wrap; gap: 4px; }
 .badge, .status {
@@ -132,6 +133,7 @@ td.actions { display: flex; gap: 6px; justify-content: flex-end; }
 
 @media (max-width: 640px) {
   .topbar { flex-wrap: wrap; gap: 8px 16px; padding: 10px 16px; }
+  .topbar > .link { margin-left: auto; }
   .tabs { order: 3; flex-basis: 100%; }
   .content { padding: 16px; }
 }
