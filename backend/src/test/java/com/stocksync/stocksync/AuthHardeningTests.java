@@ -54,6 +54,16 @@ class AuthHardeningTests {
         login("10.0.1.1", "guess@example.com", "wrong-password-3").andExpect(status().isTooManyRequests());
     }
 
+    @Test
+    void disposableEmailDomainsAreRejected() throws Exception {
+        for (String email : new String[] {"temp@mailinator.com", "temp@inbox.YOPMAIL.com"}) {
+            signup("10.0.2.1", email)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.email").value("use a permanent email address, not a disposable one"));
+        }
+        signup("10.0.2.1", "temp@notmailinator.com").andExpect(status().isCreated());
+    }
+
     private ResultActions signup(String ip, String email) throws Exception {
         return send(ip, "/auth/signup", "{\"email\":\"" + email + "\",\"password\":\"password123\"}");
     }
