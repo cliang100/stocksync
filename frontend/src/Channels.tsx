@@ -11,6 +11,7 @@ interface Props {
 
 export default function Channels({ data, refresh }: Props) {
   const [error, setError] = useState('')
+  const { verified } = data.account
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -51,7 +52,14 @@ export default function Channels({ data, refresh }: Props) {
                   <button className="small subtle" onClick={() => run(() => api.disconnect(c.channel))}>Disconnect</button>
                 </>
               ) : (
-                <button className="small primary" onClick={() => run(() => api.connect(c.channel))}>Connect</button>
+                <button
+                  className="small primary"
+                  disabled={!verified}
+                  title={verified ? undefined : 'Verify your email to connect channels'}
+                  onClick={() => run(() => api.connect(c.channel))}
+                >
+                  Connect
+                </button>
               )}
             </div>
           </section>

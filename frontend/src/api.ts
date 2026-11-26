@@ -32,6 +32,11 @@ export interface Order {
   items: { id: number; productId: number; quantity: number }[]
 }
 
+export interface Account {
+  email: string
+  verified: boolean
+}
+
 export interface ChannelSummary {
   channel: Channel
   connected: boolean
@@ -65,7 +70,8 @@ export function setUnauthorizedHandler(handler: () => void) {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const current = token.get()
+  // Auth endpoints are public, and a stale token would get them rejected.
+  const current = path.startsWith('/auth/') ? null : token.get()
   if (current) headers.Authorization = `Bearer ${current}`
 
   let res: Response
@@ -90,6 +96,10 @@ export const api = {
   signup: (email: string, password: string) => request<{ id: number }>('POST', '/auth/signup', { email, password }),
   login: (email: string, password: string) => request<{ token: string }>('POST', '/auth/login', { email, password }),
   demo: () => request<{ token: string }>('POST', '/auth/demo'),
+  verifyEmail: (verifyToken: string) => request<void>('POST', '/auth/verify', { token: verifyToken }),
+
+  account: () => request<Account>('GET', '/account'),
+  resendVerification: () => request<void>('POST', '/account/verification-email'),
 
   products: () => request<Product[]>('GET', '/products'),
   createProduct: (sku: string, name: string, onHand: number) => request<Product>('POST', '/products', { sku, name, onHand }),

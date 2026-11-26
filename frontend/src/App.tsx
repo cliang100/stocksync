@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, setUnauthorizedHandler, token, type ChannelSummary, type Order, type Product } from './api'
+import { api, setUnauthorizedHandler, token, type Account, type ChannelSummary, type Order, type Product } from './api'
 import Login from './Login'
 import Products from './Products'
 import Orders from './Orders'
@@ -8,7 +8,13 @@ import Channels from './Channels'
 type Tab = 'products' | 'orders' | 'channels'
 const POLL_MS = 3000
 
+export interface Notice {
+  ok: boolean
+  text: string
+}
+
 export interface Data {
+  account: Account
   products: Product[]
   orders: Order[]
   channels: ChannelSummary[]
@@ -19,6 +25,7 @@ function App() {
   const [tab, setTab] = useState<Tab>('products')
   const [data, setData] = useState<Data | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   const signOut = useCallback(() => {
     token.clear()
@@ -30,13 +37,26 @@ function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [products, orders, channels] = await Promise.all([api.products(), api.orders(), api.channels()])
-      setData({ products, orders, channels })
+      const [account, products, orders, channels] = await Promise.all([api.account(), api.products(), api.orders(), api.channels()])
+      setData({ account, products, orders, channels })
       setLoadError('')
     } catch (e) {
       setLoadError((e as Error).message)
     }
   }, [])
+
+  // The link in the verification email opens the app with ?verify=<token>.
+  useEffect(() => {
+    const verifyToken = new URLSearchParams(window.location.search).get('verify')
+    if (!verifyToken) return
+    window.history.replaceState(null, '', window.location.pathname)
+    api.verifyEmail(verifyToken)
+      .then(() => {
+        setNotice({ ok: true, text: 'Your email is verified.' })
+        if (token.get()) refresh()
+      })
+      .catch(e => setNotice({ ok: false, text: (e as Error).message }))
+  }, [refresh])
 
   // Poll so sync status and stock levels update while the worker runs.
   useEffect(() => {
@@ -50,7 +70,7 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [signedIn, refresh])
 
-  if (!signedIn) return <Login onSignedIn={() => setSignedIn(true)} />
+  if (!signedIn) return <Login notice={notice} onSignedIn={() => { setNotice(null); setSignedIn(true) }} />
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'products', label: 'Products' },
@@ -79,6 +99,8 @@ function App() {
 
       <main className="content">
         {loadError && <p className="banner error" role="alert">{loadError}</p>}
+        {notice && <p className={notice.ok ? 'banner ok' : 'banner error'} role="status">{notice.text}</p>}
+        {data && !data.account.verified && <VerifyBanner email={data.account.email} />}
         {!data ? (
           <p className="muted">Loading…</p>
         ) : tab === 'products' ? (
@@ -89,6 +111,33 @@ function App() {
           <Channels data={data} refresh={refresh} />
         )}
       </main>
+    </div>
+  )
+}
+
+function VerifyBanner({ email }: { email: string }) {
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
+  const [error, setError] = useState('')
+
+  async function resend() {
+    setState('sending')
+    setError('')
+    try {
+      await api.resendVerification()
+      setState('sent')
+    } catch (e) {
+      setError((e as Error).message)
+      setState('idle')
+    }
+  }
+
+  return (
+    <div className="banner notice" role="status">
+      <span>Check <strong>{email}</strong> for a link to verify your address. Connecting channels unlocks once you do.</span>
+      {state === 'sent'
+        ? <span className="ok">Sent a new link.</span>
+        : <button className="link" onClick={resend} disabled={state === 'sending'}>Resend email</button>}
+      {error && <span className="error">{error}</span>}
     </div>
   )
 }

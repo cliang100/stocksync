@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, startDemo, token } from './api'
+import type { Notice } from './App'
 
-export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
+export default function Login({ notice, onSignedIn }: { notice: Notice | null; onSignedIn: () => void }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -41,6 +42,12 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
     <main className="auth">
       <h1 className="brand">StockSync</h1>
       <p className="muted">One stock count for every channel you sell on. Orders reserve units atomically, so nothing oversells.</p>
+
+      {notice && (
+        <p className={notice.ok ? 'banner ok' : 'banner error'} role="status">
+          {notice.text}{notice.ok && ' Sign in to continue.'}
+        </p>
+      )}
 
       <form className="card" onSubmit={submit}>
         <h2>{mode === 'login' ? 'Sign in' : 'Create an account'}</h2>
