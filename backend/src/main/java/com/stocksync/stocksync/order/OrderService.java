@@ -12,8 +12,6 @@ import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,80 +30,80 @@ public class OrderService {
                         InventoryRepository inventoryRepository,
                         ProductRepository productRepository) {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.inventoryRepository = inventoryRepository;
         this.productRepository = productRepository;
     }
 
-    public Order placeOrder(String channel, String externalOrderId, List<ItemRequest> items, Long ownerId) {
+    /**
+     * Reserves stock for every item or none. A repeated (channel, externalOrderId) returns the
+     * first result with replay = true, so channels can safely retry.
+     */
+    public PlaceOrderResult placeOrder(String channel, String externalOrderId, List<ItemRequest> items, Long ownerId) {
+        Optional<Order> existing = orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId);
+        if (existing.isPresent()) {
+            return new PlaceOrderResult(existing.get(), true);
+        }
+
+        for (ItemRequest item : items) {
+            if (!productRepository.existsByIdAndOwnerId(item.productId(), ownerId)) {
+                throw new ProductNotFoundException(item.productId());
+            }
+        }
+
         try {
-            return transactionTemplate.execute(status -> {
-                Optional<Order> existing = orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId);
-                if (existing.isPresent()) {
-                    return existing.get();
-                }
-
-                // Every item's product must belong to the caller.
-                for (ItemRequest item : items) {
-                    if (!productRepository.existsByIdAndOwnerId(item.productId(), ownerId)) {
-                        throw new ProductNotFoundException(item.productId());
-                    }
-                }
-
-                List<ItemRequest> sorted = items.stream()
-                        .sorted(Comparator.comparingLong(i -> i.productId()))
-                        .toList();
-
-                for (ItemRequest item : sorted) {
-                    int rows = inventoryRepository.reserve(item.productId(), item.quantity());
-                    if (rows == 0) {
-                        status.setRollbackOnly();
-                        throw new InsufficientStockException();
-                    }
-                }
-
-                Order order = new Order();
-                order.setChannel(channel);
-                order.setExternalOrderId(externalOrderId);
-                order.setOwnerId(ownerId);
-                order.setStatus(OrderStatus.CONFIRMED);
-                Order saved = orderRepository.saveAndFlush(order);
-
-                for (ItemRequest item : sorted) {
-                    OrderItem orderItem = new OrderItem();
-                    orderItem.setOrder(saved);
-                    Product product = new Product();
-                    product.setId(item.productId());
-                    orderItem.setProduct(product);
-                    orderItem.setQuantity(item.quantity());
-                    orderItemRepository.save(orderItem);
-                }
-
-                return saved;
-            });
+            return new PlaceOrderResult(transactionTemplate.execute(status -> reserveAndSave(channel, externalOrderId, items, ownerId)), false);
         } catch (InsufficientStockException e) {
-            return saveRejected(channel, externalOrderId, ownerId);
+            try {
+                return new PlaceOrderResult(orderRepository.saveAndFlush(newOrder(channel, externalOrderId, ownerId, OrderStatus.REJECTED)), false);
+            } catch (DataIntegrityViolationException duplicate) {
+                return replay(channel, externalOrderId, ownerId, duplicate);
+            }
         } catch (DataIntegrityViolationException e) {
-            return orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId)
-                    .orElseThrow(() -> new IllegalStateException("Duplicate order not found after unique violation", e));
+            return replay(channel, externalOrderId, ownerId, e);
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    Order saveRejected(String channel, String externalOrderId, Long ownerId) {
+    private Order reserveAndSave(String channel, String externalOrderId, List<ItemRequest> items, Long ownerId) {
+        // Lock rows in a fixed order so two multi-item orders can't deadlock.
+        List<ItemRequest> sorted = items.stream()
+                .sorted(Comparator.comparingLong(ItemRequest::productId))
+                .toList();
+
+        for (ItemRequest item : sorted) {
+            if (inventoryRepository.reserve(item.productId(), item.quantity()) == 0) {
+                throw new InsufficientStockException(); // rolls back earlier reservations
+            }
+        }
+
+        Order saved = orderRepository.saveAndFlush(newOrder(channel, externalOrderId, ownerId, OrderStatus.CONFIRMED));
+        for (ItemRequest item : sorted) {
+            OrderItem orderItem = new OrderItem();
+            orderItem.setOrder(saved);
+            Product product = new Product();
+            product.setId(item.productId());
+            orderItem.setProduct(product);
+            orderItem.setQuantity(item.quantity());
+            orderItemRepository.save(orderItem);
+        }
+        return saved;
+    }
+
+    // Another request with the same externalOrderId committed first.
+    private PlaceOrderResult replay(String channel, String externalOrderId, Long ownerId, DataIntegrityViolationException cause) {
+        Order order = orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId)
+                .orElseThrow(() -> cause);
+        return new PlaceOrderResult(order, true);
+    }
+
+    private static Order newOrder(String channel, String externalOrderId, Long ownerId, OrderStatus status) {
         Order order = new Order();
         order.setChannel(channel);
         order.setExternalOrderId(externalOrderId);
         order.setOwnerId(ownerId);
-        order.setStatus(OrderStatus.REJECTED);
-        return orderRepository.save(order);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<Order> findByChannelAndExternalOrderId(String channel, String externalOrderId, Long ownerId) {
-        return orderRepository.findByChannelAndExternalOrderIdAndOwnerId(channel, externalOrderId, ownerId);
+        order.setStatus(status);
+        return order;
     }
 
     @Transactional(readOnly = true)
@@ -115,5 +113,8 @@ public class OrderService {
     }
 
     public record ItemRequest(Long productId, int quantity) {
+    }
+
+    public record PlaceOrderResult(Order order, boolean replay) {
     }
 }

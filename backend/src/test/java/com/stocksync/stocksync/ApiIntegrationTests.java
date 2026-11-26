@@ -26,6 +26,7 @@ import com.stocksync.stocksync.auth.LoginResponse;
 import com.stocksync.stocksync.auth.SignupRequest;
 import com.stocksync.stocksync.auth.SignupResponse;
 import com.stocksync.stocksync.order.OrderItemRequest;
+import com.stocksync.stocksync.order.OrderItemResponse;
 import com.stocksync.stocksync.order.OrderResponse;
 import com.stocksync.stocksync.order.PlaceOrderRequest;
 import com.stocksync.stocksync.product.ProductRequest;
@@ -316,6 +317,68 @@ class ApiIntegrationTests {
         assertThat(body).contains("sku");
         assertThat(body).contains("name");
         assertThat(body).contains("onHand");
+    }
+
+    private MvcResult placeOrder(String token, String externalOrderId, List<OrderItemRequest> items, int expectedStatus) throws Exception {
+        String json = objectMapper.writeValueAsString(new PlaceOrderRequest("shopify", externalOrderId, items));
+        return mockMvc.perform(post("/orders")
+                .headers(authHeaders(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                .andExpect(status().is(expectedStatus))
+                .andReturn();
+    }
+
+    @Test
+    void orderItemsAreValidated() throws Exception {
+        String token = signUpAndLogin("alice-items@example.com", "password123");
+        Long productId = createProduct(token, "SKU-ITEMS", "Widget", 10);
+
+        String body = placeOrder(token, "EXT-ITEMS-1", List.of(new OrderItemRequest(productId, null)), 400)
+                .getResponse().getContentAsString();
+        assertThat(body).contains("items[0].quantity");
+
+        placeOrder(token, "EXT-ITEMS-2", List.of(new OrderItemRequest(null, 1)), 400);
+        placeOrder(token, "EXT-ITEMS-3", List.of(new OrderItemRequest(productId, 0)), 400);
+    }
+
+    @Test
+    void orderForAnotherUsersProductReturns404() throws Exception {
+        String tokenA = signUpAndLogin("owner-a-items@example.com", "password123");
+        Long productIdA = createProduct(tokenA, "SKU-OWNED", "Widget", 10);
+        String tokenB = signUpAndLogin("owner-b-items@example.com", "password123");
+
+        placeOrder(tokenB, "EXT-STEAL-1", List.of(new OrderItemRequest(productIdA, 1)), 404);
+
+        var product = objectMapper.readValue(mockMvc.perform(get("/products/" + productIdA).headers(authHeaders(tokenA)))
+                .andReturn().getResponse().getContentAsString(), ProductResponse.class);
+        assertThat(product.reserved()).isZero();
+    }
+
+    @Test
+    void replayedRejectedOrderReturns200WithOriginalOutcome() throws Exception {
+        String token = signUpAndLogin("alice-rejected-replay@example.com", "password123");
+        Long productId = createProduct(token, "SKU-REJ", "Widget", 1);
+        var items = List.of(new OrderItemRequest(productId, 5));
+
+        placeOrder(token, "EXT-REJ-1", items, 409);
+        var replay = objectMapper.readValue(placeOrder(token, "EXT-REJ-1", items, 200)
+                .getResponse().getContentAsString(), OrderResponse.class);
+        assertThat(replay.status()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    void listOrdersIncludesItemsNewestFirst() throws Exception {
+        String token = signUpAndLogin("alice-list@example.com", "password123");
+        Long productId = createProduct(token, "SKU-LIST", "Widget", 10);
+        placeOrder(token, "EXT-LIST-1", List.of(new OrderItemRequest(productId, 1)), 201);
+        placeOrder(token, "EXT-LIST-2", List.of(new OrderItemRequest(productId, 2)), 201);
+
+        OrderResponse[] orders = objectMapper.readValue(mockMvc.perform(get("/orders?size=1000").headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), OrderResponse[].class);
+        assertThat(orders).extracting(OrderResponse::externalOrderId).containsExactly("EXT-LIST-2", "EXT-LIST-1");
+        assertThat(orders[0].items()).singleElement().extracting(OrderItemResponse::quantity).isEqualTo(2);
     }
 
     @Test

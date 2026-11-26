@@ -63,7 +63,7 @@ class OrderServiceConcurrencyTests {
         int threads = 200;
         CountDownLatch latch = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(threads);
-        List<Future<Order>> futures = new ArrayList<>(threads);
+        List<Future<OrderService.PlaceOrderResult>> futures = new ArrayList<>(threads);
 
         for (int i = 0; i < threads; i++) {
             int index = i;
@@ -80,8 +80,8 @@ class OrderServiceConcurrencyTests {
 
         int confirmed = 0;
         int rejected = 0;
-        for (Future<Order> f : futures) {
-            Order order = f.get();
+        for (var f : futures) {
+            Order order = f.get().order();
             if (order.getStatus() == OrderStatus.CONFIRMED) {
                 confirmed++;
             } else {
@@ -109,7 +109,7 @@ class OrderServiceConcurrencyTests {
         int threads = 50;
         CountDownLatch latch = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(threads);
-        List<Future<Order>> futures = new ArrayList<>(threads);
+        List<Future<OrderService.PlaceOrderResult>> futures = new ArrayList<>(threads);
 
         for (int i = 0; i < threads; i++) {
             futures.add(executor.submit(() -> {
@@ -123,7 +123,15 @@ class OrderServiceConcurrencyTests {
         executor.shutdown();
         executor.awaitTermination(60, TimeUnit.SECONDS);
 
-        Order order = orderRepository.findByChannelAndExternalOrderId("shopify", "EXT-IDEMP-1")
+        long firstPlacements = 0;
+        for (var f : futures) {
+            if (!f.get().replay()) {
+                firstPlacements++;
+            }
+        }
+        assertThat(firstPlacements).isEqualTo(1);
+
+        Order order = orderRepository.findByChannelAndExternalOrderIdAndOwnerId("shopify", "EXT-IDEMP-1", ownerId)
                 .orElseThrow();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
 
@@ -148,7 +156,7 @@ class OrderServiceConcurrencyTests {
                 List.of(
                         new OrderService.ItemRequest(product1Id, 5),
                         new OrderService.ItemRequest(product2Id, 5)
-                ), ownerId);
+                ), ownerId).order();
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
 
