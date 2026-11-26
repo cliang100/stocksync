@@ -7,71 +7,53 @@ import com.stocksync.stocksync.product.StockBelowReservedException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalErrorHandler {
 
-    private record ErrorBody(int status, String error, String message, Map<String, String> fieldErrors) {
-    }
-
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorBody> handleValidation(MethodArgumentNotValidException ex) {
-        Map<String, String> fieldErrors = ex.getBindingResult()
-                .getFieldErrors()
-                .stream()
-                .collect(Collectors.toMap(
-                        fe -> fe.getField(),
-                        fe -> fe.getDefaultMessage(),
-                        (existing, replacement) -> existing,
-                        LinkedHashMap::new
-                ));
-        ErrorBody body = new ErrorBody(
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors()
+                .forEach(fe -> fieldErrors.putIfAbsent(fe.getField(), fe.getDefaultMessage()));
+        return ResponseEntity.badRequest().body(new ErrorResponse(
                 HttpStatus.BAD_REQUEST.value(),
                 HttpStatus.BAD_REQUEST.getReasonPhrase(),
                 "Validation failed",
-                fieldErrors
-        );
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+                fieldErrors));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadable() {
+        return ErrorResponse.entity(HttpStatus.BAD_REQUEST, "Malformed request body");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return ErrorResponse.entity(HttpStatus.BAD_REQUEST, "Invalid value for " + ex.getName());
     }
 
     @ExceptionHandler({ProductNotFoundException.class, OrderNotFoundException.class})
-    public ResponseEntity<ErrorBody> handleNotFound(RuntimeException ex) {
-        ErrorBody body = new ErrorBody(
-                HttpStatus.NOT_FOUND.value(),
-                HttpStatus.NOT_FOUND.getReasonPhrase(),
-                ex.getMessage(),
-                null
-        );
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    public ResponseEntity<ErrorResponse> handleNotFound(RuntimeException ex) {
+        return ErrorResponse.entity(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
     @ExceptionHandler({DuplicateSkuException.class, StockBelowReservedException.class})
-    public ResponseEntity<ErrorBody> handleConflict(RuntimeException ex) {
-        ErrorBody body = new ErrorBody(
-                HttpStatus.CONFLICT.value(),
-                HttpStatus.CONFLICT.getReasonPhrase(),
-                ex.getMessage(),
-                null
-        );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    public ResponseEntity<ErrorResponse> handleConflict(RuntimeException ex) {
+        return ErrorResponse.entity(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorBody> handleConflict(DataIntegrityViolationException ex) {
-        ErrorBody body = new ErrorBody(
-                HttpStatus.CONFLICT.value(),
-                HttpStatus.CONFLICT.getReasonPhrase(),
-                "Conflict",
-                null
-        );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    public ResponseEntity<ErrorResponse> handleIntegrity() {
+        return ErrorResponse.entity(HttpStatus.CONFLICT, "Conflict");
     }
 }

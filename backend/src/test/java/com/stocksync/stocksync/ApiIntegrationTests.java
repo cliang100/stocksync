@@ -319,6 +319,22 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void malformedRequestsReturn400() throws Exception {
+        String token = signUpAndLogin("alice-malformed@example.com", "password123");
+
+        var result = mockMvc.perform(post("/products")
+                .headers(authHeaders(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andReturn();
+        assertThat(result.getResponse().getContentAsString()).contains("Malformed request body");
+
+        mockMvc.perform(get("/products/abc").headers(authHeaders(token)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void userAGetUserBProductReturns404() throws Exception {
         String tokenA = signUpAndLogin("userA@example.com", "password123");
         Long productIdA = createProduct(tokenA, "SKU-A", "Product A", 100);

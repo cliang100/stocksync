@@ -1,11 +1,10 @@
 package com.stocksync.stocksync.auth;
 
+import com.stocksync.stocksync.common.ErrorResponse;
 import com.stocksync.stocksync.user.User;
 import com.stocksync.stocksync.user.UserRepository;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 import jakarta.validation.Valid;
 
@@ -39,7 +38,7 @@ public class AuthController {
     @PostMapping("/signup")
     public ResponseEntity<?> signup(@Valid @RequestBody SignupRequest request) {
         if (userRepository.findByEmail(request.email()).isPresent()) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(errorBody(409, "Conflict", "Email already in use"));
+            return ErrorResponse.entity(HttpStatus.CONFLICT, "Email already in use");
         }
 
         User user = new User();
@@ -54,8 +53,7 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         User user = userRepository.findByEmail(request.email()).orElse(null);
         if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(errorBody(401, "Unauthorized", "Invalid email or password"));
+            return ErrorResponse.entity(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
         String token = issueToken(user.getId());
@@ -71,14 +69,5 @@ public class AuthController {
                 .expiresAt(now.plusSeconds(3600))
                 .build();
         return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
-    }
-
-    private Map<String, Object> errorBody(int status, String error, String message) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", status);
-        body.put("error", error);
-        body.put("message", message);
-        body.put("fieldErrors", null);
-        return body;
     }
 }
