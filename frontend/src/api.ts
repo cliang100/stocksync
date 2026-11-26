@@ -1,0 +1,107 @@
+// In development Vite proxies /api to the backend; on Netlify a redirect does.
+const BASE = '/api'
+const TOKEN_KEY = 'stocksync_token'
+
+export type Channel = 'SHOPIFY' | 'AMAZON' | 'EBAY'
+
+export interface Listing {
+  channel: Channel
+  status: 'PENDING' | 'SYNCED' | 'FAILED'
+  syncedQuantity: number | null
+  syncedAt: string | null
+  lastError: string | null
+}
+
+export interface Product {
+  id: number
+  sku: string
+  name: string
+  onHand: number
+  reserved: number
+  available: number
+  listings: Listing[]
+}
+
+export interface Order {
+  id: number
+  channel: string
+  externalOrderId: string
+  status: 'CONFIRMED' | 'REJECTED' | 'FULFILLED' | 'CANCELLED'
+  createdAt: string
+  updatedAt: string | null
+  items: { id: number; productId: number; quantity: number }[]
+}
+
+export interface ChannelSummary {
+  channel: Channel
+  connected: boolean
+  synced: number
+  pending: number
+  failed: number
+}
+
+export class ApiError extends Error {
+  status: number
+  fieldErrors: Record<string, string> | null
+
+  constructor(status: number, message: string, fieldErrors: Record<string, string> | null = null) {
+    super(message)
+    this.status = status
+    this.fieldErrors = fieldErrors
+  }
+}
+
+export const token = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (value: string) => localStorage.setItem(TOKEN_KEY, value),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+}
+
+let onUnauthorized = () => {}
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const current = token.get()
+  if (current) headers.Authorization = `Bearer ${current}`
+
+  let res: Response
+  try {
+    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  } catch {
+    throw new ApiError(0, 'Could not reach the server')
+  }
+
+  // Orders answer 409 with the rejected order as the body, so it is still data.
+  if (res.status === 409 && path === '/orders') return res.json()
+
+  if (!res.ok) {
+    if (res.status === 401 && current) onUnauthorized()
+    const err = await res.json().catch(() => null)
+    throw new ApiError(res.status, err?.message ?? `Request failed (${res.status})`, err?.fieldErrors ?? null)
+  }
+  return res.status === 204 ? (undefined as T) : res.json()
+}
+
+export const api = {
+  signup: (email: string, password: string) => request<{ id: number }>('POST', '/auth/signup', { email, password }),
+  login: (email: string, password: string) => request<{ token: string }>('POST', '/auth/login', { email, password }),
+
+  products: () => request<Product[]>('GET', '/products'),
+  createProduct: (sku: string, name: string, onHand: number) => request<Product>('POST', '/products', { sku, name, onHand }),
+  setStock: (id: number, onHand: number) => request<Product>('PUT', `/products/${id}/stock`, { onHand }),
+
+  orders: () => request<Order[]>('GET', '/orders?size=50'),
+  placeOrder: (channel: string, externalOrderId: string, items: { productId: number; quantity: number }[]) =>
+    request<Order>('POST', '/orders', { channel, externalOrderId, items }),
+  fulfill: (id: number) => request<Order>('POST', `/orders/${id}/fulfill`),
+  cancel: (id: number) => request<Order>('POST', `/orders/${id}/cancel`),
+
+  channels: () => request<ChannelSummary[]>('GET', '/channels'),
+  connect: (channel: Channel) => request<void>('PUT', `/channels/${channel}`),
+  disconnect: (channel: Channel) => request<void>('DELETE', `/channels/${channel}`),
+  retry: (channel: Channel) => request<{ retried: number }>('POST', `/channels/${channel}/retry`),
+}
