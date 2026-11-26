@@ -9,6 +9,7 @@ public record OrderResponse(
     String externalOrderId,
     String status,
     OffsetDateTime createdAt,
+    OffsetDateTime updatedAt,
     List<OrderItemResponse> items
 ) {
 }

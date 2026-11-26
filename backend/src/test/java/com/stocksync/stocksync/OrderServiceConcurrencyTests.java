@@ -22,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import com.stocksync.stocksync.order.Order;
+import com.stocksync.stocksync.order.OrderNotConfirmedException;
 import com.stocksync.stocksync.order.OrderRepository;
 import com.stocksync.stocksync.order.OrderService;
 import com.stocksync.stocksync.order.OrderStatus;
@@ -169,6 +170,40 @@ class OrderServiceConcurrencyTests {
                 "SELECT reserved FROM inventory WHERE product_id = ?",
                 (rs, rowNum) -> rs.getInt(1), product2Id);
         assertThat(reserved2).isEqualTo(0);
+    }
+
+    @Test
+    void concurrentFulfillAndCancelOnlyOneWins() throws Exception {
+        Long productId = insertProduct("SKU-RACE", "Widget");
+        jdbc.update("INSERT INTO inventory (product_id, on_hand, reserved, version) VALUES (?, ?, 0, 0)", productId, 100);
+
+        for (int round = 0; round < 20; round++) {
+            Long orderId = orderService.placeOrder("shopify", "EXT-RACE-" + round,
+                    List.of(new OrderService.ItemRequest(productId, 1)), ownerId).order().getId();
+            CountDownLatch latch = new CountDownLatch(1);
+            ExecutorService executor = Executors.newFixedThreadPool(2);
+            Future<Boolean> fulfill = executor.submit(() -> succeeds(latch, () -> orderService.fulfill(orderId, ownerId)));
+            Future<Boolean> cancel = executor.submit(() -> succeeds(latch, () -> orderService.cancel(orderId, ownerId)));
+            latch.countDown();
+            executor.shutdown();
+            assertThat(List.of(fulfill.get(), cancel.get())).as("round " + round).containsExactlyInAnyOrder(true, false);
+        }
+
+        Integer reserved = jdbc.queryForObject("SELECT reserved FROM inventory WHERE product_id = ?", Integer.class, productId);
+        Integer onHand = jdbc.queryForObject("SELECT on_hand FROM inventory WHERE product_id = ?", Integer.class, productId);
+        Integer fulfilled = jdbc.queryForObject("SELECT count(*) FROM orders WHERE owner_id = ? AND status = 'FULFILLED'", Integer.class, ownerId);
+        assertThat(reserved).isZero();
+        assertThat(onHand).isEqualTo(100 - fulfilled);
+    }
+
+    private static boolean succeeds(CountDownLatch latch, Runnable action) throws InterruptedException {
+        latch.await();
+        try {
+            action.run();
+            return true;
+        } catch (OrderNotConfirmedException e) {
+            return false;
+        }
     }
 
     private Long insertProduct(String sku, String name) {

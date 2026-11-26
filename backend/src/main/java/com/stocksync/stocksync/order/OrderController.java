@@ -73,6 +73,18 @@ public class OrderController {
         return toResponses(List.of(orderService.getOrder(id, ownerId(jwt)))).get(0);
     }
 
+    /** Ships a confirmed order: its reserved units leave on-hand stock. */
+    @PostMapping("/{id}/fulfill")
+    public OrderResponse fulfill(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return toResponses(List.of(orderService.fulfill(id, ownerId(jwt)))).get(0);
+    }
+
+    /** Cancels a confirmed order and releases its reservation. */
+    @PostMapping("/{id}/cancel")
+    public OrderResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return toResponses(List.of(orderService.cancel(id, ownerId(jwt)))).get(0);
+    }
+
     private Long ownerId(Jwt jwt) {
         return Long.valueOf(jwt.getSubject());
     }
@@ -95,6 +107,7 @@ public class OrderController {
                         order.getExternalOrderId(),
                         order.getStatus().name(),
                         order.getCreatedAt(),
+                        order.getUpdatedAt(),
                         itemsByOrder.getOrDefault(order.getId(), List.of())))
                 .toList();
     }

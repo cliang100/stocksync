@@ -23,5 +23,16 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
             + "WHERE i.productId = :productId AND i.reserved <= :onHand")
     int setOnHand(@Param("productId") Long productId, @Param("onHand") int onHand);
 
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Inventory i SET i.reserved = i.reserved - :qty, i.version = i.version + 1 "
+            + "WHERE i.productId = :productId AND i.reserved >= :qty")
+    int release(@Param("productId") Long productId, @Param("qty") int qty);
+
+    // Shipping: the reserved units leave the warehouse.
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Inventory i SET i.onHand = i.onHand - :qty, i.reserved = i.reserved - :qty, i.version = i.version + 1 "
+            + "WHERE i.productId = :productId AND i.reserved >= :qty")
+    int ship(@Param("productId") Long productId, @Param("qty") int qty);
+
     List<Inventory> findByProductIdIn(List<Long> productIds);
 }

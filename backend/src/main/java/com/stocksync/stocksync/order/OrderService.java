@@ -112,6 +112,36 @@ public class OrderService {
                 .orElseThrow(() -> new OrderNotFoundException(id));
     }
 
+    @Transactional
+    public Order fulfill(Long id, Long ownerId) {
+        return finish(id, ownerId, OrderStatus.FULFILLED);
+    }
+
+    @Transactional
+    public Order cancel(Long id, Long ownerId) {
+        return finish(id, ownerId, OrderStatus.CANCELLED);
+    }
+
+    private Order finish(Long id, Long ownerId, OrderStatus to) {
+        if (orderRepository.finishConfirmed(id, ownerId, to.name()) == 0) {
+            Order order = getOrder(id, ownerId);
+            throw new OrderNotConfirmedException(id, order.getStatus());
+        }
+        List<OrderItem> items = orderItemRepository.findByOrderIdIn(List.of(id)).stream()
+                .sorted(Comparator.comparingLong(item -> item.getProduct().getId()))
+                .toList();
+        for (OrderItem item : items) {
+            Long productId = item.getProduct().getId();
+            int rows = to == OrderStatus.FULFILLED
+                    ? inventoryRepository.ship(productId, item.getQuantity())
+                    : inventoryRepository.release(productId, item.getQuantity());
+            if (rows == 0) {
+                throw new IllegalStateException("Reserved stock missing for product " + productId);
+            }
+        }
+        return getOrder(id, ownerId);
+    }
+
     public record ItemRequest(Long productId, int quantity) {
     }
 

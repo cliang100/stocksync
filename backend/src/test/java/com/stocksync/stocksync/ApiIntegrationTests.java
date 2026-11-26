@@ -419,6 +419,54 @@ class ApiIntegrationTests {
         assertThat(products[0].onHand()).isEqualTo(5);
     }
 
+    private ProductResponse getProduct(String token, Long id) throws Exception {
+        return objectMapper.readValue(mockMvc.perform(get("/products/" + id).headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), ProductResponse.class);
+    }
+
+    @Test
+    void fulfillShipsReservedStock() throws Exception {
+        String token = signUpAndLogin("alice-fulfill@example.com", "password123");
+        Long productId = createProduct(token, "SKU-SHIP", "Widget", 10);
+        OrderResponse order = objectMapper.readValue(placeOrder(token, "EXT-SHIP-1", List.of(new OrderItemRequest(productId, 4)), 201)
+                .getResponse().getContentAsString(), OrderResponse.class);
+
+        var result = mockMvc.perform(post("/orders/" + order.id() + "/fulfill").headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andReturn();
+        OrderResponse fulfilled = objectMapper.readValue(result.getResponse().getContentAsString(), OrderResponse.class);
+        assertThat(fulfilled.status()).isEqualTo("FULFILLED");
+        assertThat(fulfilled.updatedAt()).isNotNull();
+
+        ProductResponse product = getProduct(token, productId);
+        assertThat(product.onHand()).isEqualTo(6);
+        assertThat(product.reserved()).isZero();
+
+        mockMvc.perform(post("/orders/" + order.id() + "/fulfill").headers(authHeaders(token)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/orders/" + order.id() + "/cancel").headers(authHeaders(token)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void cancelReleasesReservation() throws Exception {
+        String token = signUpAndLogin("alice-cancel@example.com", "password123");
+        Long productId = createProduct(token, "SKU-CANCEL", "Widget", 10);
+        OrderResponse order = objectMapper.readValue(placeOrder(token, "EXT-CANCEL-1", List.of(new OrderItemRequest(productId, 4)), 201)
+                .getResponse().getContentAsString(), OrderResponse.class);
+
+        String tokenB = signUpAndLogin("mallory-cancel@example.com", "password123");
+        mockMvc.perform(post("/orders/" + order.id() + "/cancel").headers(authHeaders(tokenB)))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/orders/" + order.id() + "/cancel").headers(authHeaders(token)))
+                .andExpect(status().isOk());
+        ProductResponse product = getProduct(token, productId);
+        assertThat(product.onHand()).isEqualTo(10);
+        assertThat(product.reserved()).isZero();
+    }
+
     @Test
     void malformedRequestsReturn400() throws Exception {
         String token = signUpAndLogin("alice-malformed@example.com", "password123");
