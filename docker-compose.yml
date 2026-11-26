@@ -9,6 +9,23 @@ services:
       - "5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stocksync -d stocksync"]
+      interval: 2s
+      retries: 15
+
+  # docker compose --profile full up --build runs the backend too; for development, start only db.
+  backend:
+    build: ./backend
+    profiles: ["full"]
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/stocksync
+      SPRING_PROFILES_ACTIVE: dev
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:
