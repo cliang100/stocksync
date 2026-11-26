@@ -105,3 +105,26 @@ export const api = {
   disconnect: (channel: Channel) => request<void>('DELETE', `/channels/${channel}`),
   retry: (channel: Channel) => request<{ retried: number }>('POST', `/channels/${channel}/retry`),
 }
+
+const DEMO_PRODUCTS: [string, string, number][] = [
+  ['MUG-BLK', 'Black ceramic mug', 40],
+  ['TEE-M', 'Logo tee, medium', 25],
+  ['TOTE-01', 'Canvas tote bag', 12],
+  ['CAP-NVY', 'Navy cap', 3],
+]
+
+/** Signs up a throwaway account and fills it with sample data, so visitors can try the app without registering. */
+export async function startDemo() {
+  const email = `demo-${crypto.randomUUID().slice(0, 12)}@demo.stocksync.dev`
+  const password = crypto.randomUUID()
+  await api.signup(email, password)
+  token.set((await api.login(email, password)).token)
+
+  await Promise.all([api.connect('SHOPIFY'), api.connect('AMAZON')])
+  const products: Product[] = []
+  for (const [sku, name, onHand] of DEMO_PRODUCTS) products.push(await api.createProduct(sku, name, onHand))
+  const [mug, tee, , cap] = products
+  await api.placeOrder('shopify', 'SHOPIFY-1001', [{ productId: mug.id, quantity: 2 }, { productId: tee.id, quantity: 1 }])
+  await api.placeOrder('amazon', 'AMAZON-2001', [{ productId: cap.id, quantity: 2 }])
+  await api.placeOrder('amazon', 'AMAZON-2002', [{ productId: cap.id, quantity: 5 }]) // more than is left: rejected
+}

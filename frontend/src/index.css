@@ -87,6 +87,8 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 .auth .card { display: flex; flex-direction: column; gap: 12px; }
 .brand { font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; }
 .auth .brand { font-size: 1.8rem; }
+.auth .demo { padding: 10px; font-weight: 600; }
+.small { font-size: 0.85rem; margin: 0; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
 .card.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }

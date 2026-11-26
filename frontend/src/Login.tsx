@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError, token } from './api'
+import { api, ApiError, startDemo, token } from './api'
 
 export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login')
@@ -20,6 +20,19 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
       const fields = err instanceof ApiError && err.fieldErrors
       setError(fields ? Object.values(fields).join('. ') : (err as Error).message)
     } finally {
+      setBusy(false)
+    }
+  }
+
+  async function demo() {
+    setBusy(true)
+    setError('')
+    try {
+      await startDemo()
+      onSignedIn()
+    } catch (err) {
+      token.clear()
+      setError((err as Error).message)
       setBusy(false)
     }
   }
@@ -54,6 +67,9 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
           {mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'}
         </button>
       </form>
+
+      <button className="demo" onClick={demo} disabled={busy}>Try the demo, no sign-up needed</button>
+      <p className="muted small">Creates a private sample account with products, connected channels and a few orders.</p>
     </main>
   )
 }
