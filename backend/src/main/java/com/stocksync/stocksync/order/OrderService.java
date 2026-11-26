@@ -4,6 +4,7 @@ import com.stocksync.stocksync.inventory.InventoryRepository;
 import com.stocksync.stocksync.product.Product;
 import com.stocksync.stocksync.product.ProductNotFoundException;
 import com.stocksync.stocksync.product.ProductRepository;
+import com.stocksync.stocksync.sync.ChannelSyncRepository;
 
 import java.util.Comparator;
 import java.util.List;
@@ -23,17 +24,20 @@ public class OrderService {
     private final OrderItemRepository orderItemRepository;
     private final InventoryRepository inventoryRepository;
     private final ProductRepository productRepository;
+    private final ChannelSyncRepository channelSync;
 
     public OrderService(PlatformTransactionManager transactionManager,
                         OrderRepository orderRepository,
                         OrderItemRepository orderItemRepository,
                         InventoryRepository inventoryRepository,
-                        ProductRepository productRepository) {
+                        ProductRepository productRepository,
+                        ChannelSyncRepository channelSync) {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.inventoryRepository = inventoryRepository;
         this.productRepository = productRepository;
+        this.channelSync = channelSync;
     }
 
     /**
@@ -76,6 +80,8 @@ public class OrderService {
                 throw new InsufficientStockException(); // rolls back earlier reservations
             }
         }
+
+        channelSync.markDirty(sorted.stream().map(ItemRequest::productId).toList());
 
         Order saved = orderRepository.saveAndFlush(newOrder(channel, externalOrderId, ownerId, OrderStatus.CONFIRMED));
         for (ItemRequest item : sorted) {
@@ -138,6 +144,10 @@ public class OrderService {
             if (rows == 0) {
                 throw new IllegalStateException("Reserved stock missing for product " + productId);
             }
+        }
+        // Shipping lowers on-hand and reserved together, so only a cancel changes what's available.
+        if (to == OrderStatus.CANCELLED) {
+            channelSync.markDirty(items.stream().map(item -> item.getProduct().getId()).toList());
         }
         return getOrder(id, ownerId);
     }

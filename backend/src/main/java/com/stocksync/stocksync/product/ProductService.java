@@ -2,6 +2,7 @@ package com.stocksync.stocksync.product;
 
 import com.stocksync.stocksync.inventory.Inventory;
 import com.stocksync.stocksync.inventory.InventoryRepository;
+import com.stocksync.stocksync.sync.ChannelSyncRepository;
 
 import java.util.List;
 import java.util.Map;
@@ -16,11 +17,14 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
+    private final ChannelSyncRepository channelSync;
 
     public ProductService(ProductRepository productRepository,
-                          InventoryRepository inventoryRepository) {
+                          InventoryRepository inventoryRepository,
+                          ChannelSyncRepository channelSync) {
         this.productRepository = productRepository;
         this.inventoryRepository = inventoryRepository;
+        this.channelSync = channelSync;
     }
 
     @Transactional
@@ -41,9 +45,10 @@ public class ProductService {
         inventory.setProduct(product);
         inventory.setOnHand(request.onHand());
         inventory.setReserved(0);
-        inventoryRepository.save(inventory);
+        inventoryRepository.saveAndFlush(inventory);
+        channelSync.addProduct(ownerId, product.getId());
 
-        return toResponse(product, inventory);
+        return toResponse(product, inventory, listingsByProduct(List.of(product.getId())).getOrDefault(product.getId(), List.of()));
     }
 
     @Transactional(readOnly = true)
@@ -54,8 +59,10 @@ public class ProductService {
                 .stream()
                 .collect(Collectors.toMap(Inventory::getProductId, inv -> inv));
 
+        Map<Long, List<ProductResponse.ListingStatus>> listings = listingsByProduct(products.stream().map(Product::getId).toList());
+
         return products.stream()
-                .map(p -> toResponse(p, inventoryMap.get(p.getId())))
+                .map(p -> toResponse(p, inventoryMap.get(p.getId()), listings.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -64,7 +71,7 @@ public class ProductService {
         Product product = productRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ProductNotFoundException(id));
         Inventory inventory = inventoryRepository.findById(id).orElse(null);
-        return toResponse(product, inventory);
+        return toResponse(product, inventory, listingsByProduct(List.of(id)).getOrDefault(id, List.of()));
     }
 
     @Transactional
@@ -75,10 +82,21 @@ public class ProductService {
             Inventory current = inventoryRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
             throw new StockBelowReservedException(id, onHand, current.getReserved());
         }
-        return toResponse(product, inventoryRepository.findById(id).orElseThrow());
+        channelSync.markDirty(List.of(id));
+        return toResponse(product, inventoryRepository.findById(id).orElseThrow(),
+                listingsByProduct(List.of(id)).getOrDefault(id, List.of()));
     }
 
-    private ProductResponse toResponse(Product product, Inventory inventory) {
+    private Map<Long, List<ProductResponse.ListingStatus>> listingsByProduct(List<Long> productIds) {
+        return channelSync.listings(productIds).stream()
+                .collect(Collectors.groupingBy(
+                        l -> l.productId(),
+                        Collectors.mapping(
+                                l -> new ProductResponse.ListingStatus(l.channel().name(), l.status(), l.syncedQuantity(), l.syncedAt(), l.lastError()),
+                                Collectors.toList())));
+    }
+
+    private ProductResponse toResponse(Product product, Inventory inventory, List<ProductResponse.ListingStatus> listings) {
         Integer onHand = inventory != null ? inventory.getOnHand() : 0;
         Integer reserved = inventory != null ? inventory.getReserved() : 0;
         return new ProductResponse(
@@ -87,7 +105,8 @@ public class ProductService {
                 product.getName(),
                 onHand,
                 reserved,
-                onHand - reserved
+                onHand - reserved,
+                listings
         );
     }
 }

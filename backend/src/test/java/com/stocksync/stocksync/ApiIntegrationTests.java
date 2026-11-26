@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -35,6 +36,7 @@ import com.stocksync.stocksync.product.ProductResponse;
 
 @Testcontainers
 @SpringBootTest
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class ApiIntegrationTests {
 
@@ -465,6 +467,26 @@ class ApiIntegrationTests {
         ProductResponse product = getProduct(token, productId);
         assertThat(product.onHand()).isEqualTo(10);
         assertThat(product.reserved()).isZero();
+    }
+
+    @Test
+    void channelEndpointsConnectAndListProducts() throws Exception {
+        String token = signUpAndLogin("alice-channels@example.com", "password123");
+        Long productId = createProduct(token, "SKU-CH", "Widget", 3);
+
+        mockMvc.perform(put("/channels/SHOPIFY").headers(authHeaders(token))).andExpect(status().isNoContent());
+        mockMvc.perform(put("/channels/MYSPACE").headers(authHeaders(token))).andExpect(status().isBadRequest());
+
+        String channels = mockMvc.perform(get("/channels").headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(channels).contains("{\"channel\":\"SHOPIFY\",\"connected\":true,\"synced\":0,\"pending\":1,\"failed\":0}");
+
+        ProductResponse product = getProduct(token, productId);
+        assertThat(product.listings()).singleElement().satisfies(l -> {
+            assertThat(l.channel()).isEqualTo("SHOPIFY");
+            assertThat(l.status()).isEqualTo("PENDING");
+        });
     }
 
     @Test
