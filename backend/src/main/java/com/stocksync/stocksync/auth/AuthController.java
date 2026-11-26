@@ -1,14 +1,18 @@
 package com.stocksync.stocksync.auth;
 
 import com.stocksync.stocksync.common.ErrorResponse;
+import com.stocksync.stocksync.common.RateLimiter;
 import com.stocksync.stocksync.user.User;
 import com.stocksync.stocksync.user.UserRepository;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -27,19 +31,29 @@ public class AuthController {
     private final UserRepository userRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
+    private final RateLimiter rateLimiter;
+    private final int signupsPerHour;
+    private final int loginsPerMinute;
     private final String dummyHash;
 
     public AuthController(UserRepository userRepository,
                           BCryptPasswordEncoder passwordEncoder,
-                          JwtEncoder jwtEncoder) {
+                          JwtEncoder jwtEncoder,
+                          RateLimiter rateLimiter,
+                          @Value("${stocksync.rate-limit.signups-per-hour}") int signupsPerHour,
+                          @Value("${stocksync.rate-limit.logins-per-minute}") int loginsPerMinute) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
+        this.rateLimiter = rateLimiter;
+        this.signupsPerHour = signupsPerHour;
+        this.loginsPerMinute = loginsPerMinute;
         this.dummyHash = passwordEncoder.encode("not-a-real-password");
     }
 
     @PostMapping("/signup")
-    public ResponseEntity<?> signup(@Valid @RequestBody SignupRequest request) {
+    public ResponseEntity<?> signup(@Valid @RequestBody SignupRequest request, HttpServletRequest http) {
+        rateLimiter.check("signup:" + http.getRemoteAddr(), signupsPerHour, Duration.ofHours(1));
         String email = normalize(request.email());
         if (userRepository.findByEmail(email).isPresent()) {
             return ErrorResponse.entity(HttpStatus.CONFLICT, "Email already in use");
@@ -54,7 +68,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        rateLimiter.check("login:" + http.getRemoteAddr(), loginsPerMinute, Duration.ofMinutes(1));
         User user = userRepository.findByEmail(normalize(request.email())).orElse(null);
         // Hash even for unknown emails so response time doesn't reveal which accounts exist.
         String hash = user != null ? user.getPasswordHash() : dummyHash;
