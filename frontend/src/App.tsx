@@ -7,6 +7,11 @@ import Channels from './Channels'
 
 type Tab = 'products' | 'orders' | 'channels'
 const POLL_MS = 3000
+const ICONS: Record<Tab, string> = {
+  products: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
+  orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6',
+  channels: 'M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5',
+}
 
 export interface Notice {
   ok: boolean
@@ -75,16 +80,19 @@ function App() {
   const open = data?.orders.filter(o => o.status === 'CONFIRMED').length ?? 0
   const connected = data?.channels.filter(c => c.connected) ?? []
   const failing = connected.reduce((n, c) => n + c.failed, 0)
-  const tabs: { id: Tab; label: string; count: string | null; alert?: boolean }[] = [
+  const tabs: { id: Tab; label: string; count: string | null; tone?: 'warn' | 'bad' }[] = [
     { id: 'products', label: 'Products', count: data && `${data.products.length}` },
-    { id: 'orders', label: 'Orders', count: data && `${open} open` },
-    { id: 'channels', label: 'Channels', count: data && (failing ? `${failing} failed` : `${connected.length} connected`), alert: failing > 0 },
+    { id: 'orders', label: 'Orders', count: data && `${open} open`, tone: open > 0 ? 'warn' : undefined },
+    { id: 'channels', label: 'Channels', count: data && (failing ? `${failing} failed` : `${connected.length} of ${data.channels.length}`), tone: failing > 0 ? 'bad' : undefined },
   ]
 
   return (
     <div className="shell">
       <aside className="sidebar">
-        <span className="brand">StockSync</span>
+        <span className="brand">
+          <span className="logo"><Icon d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7" /></span>
+          StockSync
+        </span>
         <nav className="tabs" aria-label="Sections">
           {tabs.map(t => (
             <button
@@ -93,8 +101,9 @@ function App() {
               aria-current={tab === t.id ? 'page' : undefined}
               onClick={() => setTab(t.id)}
             >
-              {t.label}
-              {t.count && <span className={t.alert ? 'count alert' : 'count'}>{t.count}</span>}
+              <Icon d={ICONS[t.id]} />
+              <span className="label">{t.label}</span>
+              {t.count && <span className={t.tone ? `count ${t.tone}` : 'count'}>{t.count}</span>}
             </button>
           ))}
         </nav>
@@ -119,6 +128,14 @@ function App() {
         )}
       </main>
     </div>
+  )
+}
+
+function Icon({ d }: { d: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   )
 }
 
