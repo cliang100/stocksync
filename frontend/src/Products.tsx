@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, ApiError, type Listing, type Product } from './api'
+import { api, ApiError, CHANNEL_NAMES, type Listing, type Product } from './api'
 import type { Data } from './App'
 import Drawer from './Drawer'
 
@@ -9,7 +9,7 @@ interface Props {
 }
 
 export default function Products({ data, refresh }: Props) {
-  const anyChannel = data.channels.some(c => c.connected)
+  const connected = data.channels.filter(c => c.connected)
   const [adding, setAdding] = useState(false)
   const units = data.products.reduce((n, p) => n + p.available, 0)
   const soldOut = data.products.filter(p => p.available === 0).length
@@ -35,27 +35,30 @@ export default function Products({ data, refresh }: Props) {
           <table>
             <thead>
               <tr>
-                <th>SKU</th>
-                <th>Name</th>
-                <th className="num">Available</th>
-                <th className="num">On hand</th>
-                <th className="num">Reserved</th>
-                <th>Channels</th>
+                <th>Product</th>
+                <th>Available</th>
+                {connected.length === 0
+                  ? <th>Channels</th>
+                  : connected.map(c => (
+                    <th key={c.channel} className="num">
+                      <span className={`ch ch-${c.channel.toLowerCase()}`}>{CHANNEL_NAMES[c.channel]}</span>
+                    </th>
+                  ))}
               </tr>
             </thead>
             <tbody>
               {data.products.map(p => (
                 <tr key={p.id}>
-                  <td className="mono">{p.sku}</td>
-                  <td>{p.name}</td>
-                  <td className="num strong">{p.available}</td>
-                  <td className="num"><StockCell product={p} refresh={refresh} /></td>
-                  <td className="num">{p.reserved}</td>
                   <td>
-                    {p.listings.length === 0
-                      ? <span className="muted">{anyChannel ? '—' : 'No channels connected'}</span>
-                      : <div className="badges">{p.listings.map(l => <ListingBadge key={l.channel} listing={l} />)}</div>}
+                    <div className="strong">{p.name}</div>
+                    <div className="mono muted">{p.sku}</div>
                   </td>
+                  <td><Stock product={p} refresh={refresh} /></td>
+                  {connected.length === 0
+                    ? <td className="muted">No channels connected</td>
+                    : connected.map(c => (
+                      <td key={c.channel} className="num"><ListingCell listing={p.listings.find(l => l.channel === c.channel)} /></td>
+                    ))}
                 </tr>
               ))}
             </tbody>
@@ -66,18 +69,32 @@ export default function Products({ data, refresh }: Props) {
   )
 }
 
-function ListingBadge({ listing }: { listing: Listing }) {
+// The bar is on-hand stock: the amber part is held by open orders, the green part can still be sold.
+function Stock({ product: p, refresh }: { product: Product; refresh: () => Promise<void> }) {
+  return (
+    <div className="stock">
+      <div className="stock-top">
+        <div className={p.onHand ? 'bar' : 'bar empty'} aria-hidden="true">
+          <span style={{ width: `${p.onHand ? (p.reserved / p.onHand) * 100 : 0}%` }} />
+        </div>
+        <span className={p.available ? 'available' : 'available out'}>{p.available}</span>
+      </div>
+      <div className="stock-sub muted">
+        <span className="swatch">{p.reserved} reserved</span> of <StockCell product={p} refresh={refresh} /> on hand
+      </div>
+    </div>
+  )
+}
+
+function ListingCell({ listing }: { listing?: Listing }) {
+  if (!listing) return <span className="muted">—</span>
   const label = { SYNCED: `${listing.syncedQuantity}`, PENDING: 'syncing', FAILED: 'failed' }[listing.status]
   const title = listing.status === 'FAILED'
     ? `Gave up: ${listing.lastError}`
     : listing.lastError
       ? `Retrying after: ${listing.lastError}`
       : listing.status === 'SYNCED' ? `Shows ${listing.syncedQuantity}` : 'Waiting for the sync worker'
-  return (
-    <span className={`badge ${listing.status.toLowerCase()}`} title={title}>
-      {listing.channel.toLowerCase()} · {label}
-    </span>
-  )
+  return <span className={`sync ${listing.status.toLowerCase()}`} title={title}>{label}</span>
 }
 
 function StockCell({ product, refresh }: { product: Product; refresh: () => Promise<void> }) {

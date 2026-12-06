@@ -37,6 +37,12 @@
   --sidebar-muted: #8b97a8;
   --sidebar-hover: rgba(255, 255, 255, 0.08);
   --bad-on-dark: #f5867a;
+  --available: #3d9b6b;
+  --reserved: #e2a336;
+  --shopify: #5e8e3e;
+  --amazon: #232f3e;
+  --ebay: #3267d6;
+  --pos: #8b97a8;
   color-scheme: light dark;
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
   font-size: 14px;
@@ -62,6 +68,9 @@
     --bad-bg: #3d1d1a;
     --neutral-bg: #262d36;
     --sidebar-bg: #0d1116;
+    --available: #3a9168;
+    --reserved: #d9a24a;
+    --amazon: #4a5b70;
   }
 }
 
@@ -171,18 +180,46 @@ th { font-size: 0.86rem; font-weight: 500; color: var(--muted); }
 tbody tr:last-child td { border-bottom: none; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 td.actions { display: flex; gap: 6px; justify-content: flex-end; }
+td .mono.muted { font-size: 0.86rem; }
 
 .inline { display: inline-flex; gap: 6px; align-items: center; }
 .inline input { width: 80px; padding: 3px 6px; height: auto; }
 
-.badges { display: flex; flex-wrap: wrap; gap: 4px; }
-.badge, .status {
+.status {
   display: inline-block; padding: 1px 8px; border-radius: 999px;
-  font-size: 0.8rem; background: var(--neutral-bg); color: var(--muted);
+  font-size: 0.86rem; background: var(--neutral-bg); color: var(--muted);
 }
-.badge.synced, .status.confirmed, .status.fulfilled { background: var(--ok-bg); color: var(--ok); }
-.badge.pending { background: var(--warn-bg); color: var(--warn); }
-.badge.failed, .status.rejected { background: var(--bad-bg); color: var(--bad); }
+.status.confirmed, .status.fulfilled { background: var(--ok-bg); color: var(--ok); }
+.status.rejected { background: var(--bad-bg); color: var(--bad); }
+
+.stock { min-width: 220px; }
+.stock-top { display: flex; align-items: center; gap: 12px; }
+.bar { flex: 1; min-width: 120px; height: 8px; border-radius: 4px; background: var(--available); overflow: hidden; }
+.bar.empty { background: var(--neutral-bg); }
+.bar > span { display: block; height: 100%; background: var(--reserved); }
+.available { min-width: 3ch; text-align: right; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.available.out { color: var(--bad); }
+.stock-sub { margin-top: 2px; font-size: 0.86rem; }
+.swatch::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--reserved); }
+
+.ch { display: inline-flex; align-items: center; gap: 6px; }
+.ch::before {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px;
+  font-size: 10px; font-weight: 700; color: #fff; background: var(--pos);
+}
+.ch-shopify::before { content: 'S'; background: var(--shopify); }
+.ch-amazon::before { content: 'a'; background: var(--amazon); }
+.ch-ebay::before { content: 'e'; background: var(--ebay); }
+.ch-pos::before { content: 'P'; }
+
+.sync { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.sync::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--available); }
+.sync.pending { color: var(--muted); }
+.sync.pending::after { background: var(--reserved); animation: pulse 1.2s ease-in-out infinite; }
+.sync.failed { color: var(--bad); }
+.sync.failed::after { background: var(--bad); }
+@keyframes pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .sync.pending::after { animation: none; } }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
 .channel { display: flex; flex-direction: column; gap: 14px; }

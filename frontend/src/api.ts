@@ -4,6 +4,9 @@ const TOKEN_KEY = 'stocksync_token'
 
 export type Channel = 'SHOPIFY' | 'AMAZON' | 'EBAY'
 
+// Orders can also come from the in-store till, which isn't a synced channel.
+export const CHANNEL_NAMES: Record<string, string> = { SHOPIFY: 'Shopify', AMAZON: 'Amazon', EBAY: 'eBay', POS: 'In store' }
+
 export interface Listing {
   channel: Channel
   status: 'PENDING' | 'SYNCED' | 'FAILED'
