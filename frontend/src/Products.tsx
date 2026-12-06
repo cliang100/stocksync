@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type Listing, type Product } from './api'
 import type { Data } from './App'
+import Drawer from './Drawer'
 
 interface Props {
   data: Data
@@ -9,12 +10,26 @@ interface Props {
 
 export default function Products({ data, refresh }: Props) {
   const anyChannel = data.channels.some(c => c.connected)
+  const [adding, setAdding] = useState(false)
+  const units = data.products.reduce((n, p) => n + p.available, 0)
+  const soldOut = data.products.filter(p => p.available === 0).length
 
   return (
     <>
-      <AddProduct refresh={refresh} />
+      <header className="page-head">
+        <div>
+          <h1>Products</h1>
+          <p className="muted">
+            {data.products.length} products, {units} units available{soldOut > 0 && `, ${soldOut} out of stock`}
+          </p>
+        </div>
+        <button className="primary" onClick={() => setAdding(true)}>Add product</button>
+      </header>
+      <Drawer open={adding} title="Add product" onClose={() => setAdding(false)}>
+        <AddProduct refresh={refresh} onAdded={() => setAdding(false)} />
+      </Drawer>
       {data.products.length === 0 ? (
-        <p className="muted">No products yet. Add one above.</p>
+        <p className="empty muted">No products yet. Add one to start tracking its stock.</p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -107,7 +122,7 @@ function StockCell({ product, refresh }: { product: Product; refresh: () => Prom
   )
 }
 
-function AddProduct({ refresh }: { refresh: () => Promise<void> }) {
+function AddProduct({ refresh, onAdded }: { refresh: () => Promise<void>; onAdded: () => void }) {
   const [sku, setSku] = useState('')
   const [name, setName] = useState('')
   const [onHand, setOnHand] = useState('')
@@ -121,6 +136,7 @@ function AddProduct({ refresh }: { refresh: () => Promise<void> }) {
       setName('')
       setOnHand('')
       setError('')
+      onAdded()
       await refresh()
     } catch (err) {
       const fields = err instanceof ApiError && err.fieldErrors
@@ -129,12 +145,12 @@ function AddProduct({ refresh }: { refresh: () => Promise<void> }) {
   }
 
   return (
-    <form className="card row" onSubmit={submit}>
+    <form className="stack" onSubmit={submit}>
       <label>SKU<input required maxLength={64} value={sku} onChange={e => setSku(e.target.value)} /></label>
-      <label className="grow">Name<input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>Name<input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>On hand<input type="number" min={0} required value={onHand} onChange={e => setOnHand(e.target.value)} /></label>
+      {error && <p className="error" role="alert">{error}</p>}
       <button className="primary">Add product</button>
-      {error && <p className="error full" role="alert">{error}</p>}
     </form>
   )
 }

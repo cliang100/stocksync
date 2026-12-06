@@ -25,11 +25,16 @@ export default function Channels({ data, refresh }: Props) {
 
   return (
     <>
-      <p className="muted">
-        Connected channels get every product's available stock. When stock changes, a background worker pushes the new
-        number and retries with backoff if the channel fails. These channels are simulated and fail 10% of pushes on
-        purpose.
-      </p>
+      <header className="page-head">
+        <div>
+          <h1>Channels</h1>
+          <p className="muted">
+            Connected channels get every product's available stock. When stock changes, a background worker pushes the
+            new number and retries with backoff if the channel fails. These channels are simulated and fail 10% of pushes
+            on purpose.
+          </p>
+        </div>
+      </header>
       {error && <p className="banner error" role="alert">{error}</p>}
       <div className="cards">
         {data.channels.map(c => (

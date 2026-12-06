@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, type Order } from './api'
 import type { Data } from './App'
+import Drawer from './Drawer'
 
 interface Props {
   data: Data
@@ -10,6 +11,8 @@ interface Props {
 export default function Orders({ data, refresh }: Props) {
   const skuById = new Map(data.products.map(p => [p.id, p.sku]))
   const [error, setError] = useState('')
+  const [simulating, setSimulating] = useState(false)
+  const open = data.orders.filter(o => o.status === 'CONFIRMED').length
 
   async function act(action: (id: number) => Promise<Order>, id: number) {
     try {
@@ -23,10 +26,19 @@ export default function Orders({ data, refresh }: Props) {
 
   return (
     <>
-      <SimulateOrder data={data} refresh={refresh} />
+      <header className="page-head">
+        <div>
+          <h1>Orders</h1>
+          <p className="muted">{open} waiting to be fulfilled. Confirmed orders hold their units until they ship or get cancelled.</p>
+        </div>
+        <button className="primary" onClick={() => setSimulating(true)}>Simulate order</button>
+      </header>
+      <Drawer open={simulating} title="Simulate an order" onClose={() => setSimulating(false)}>
+        <SimulateOrder data={data} refresh={refresh} />
+      </Drawer>
       {error && <p className="banner error" role="alert">{error}</p>}
       {data.orders.length === 0 ? (
-        <p className="muted">No orders yet. Simulate one above, the way a sales channel would send it.</p>
+        <p className="empty muted">No orders yet. Simulate one the way a sales channel would send it.</p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -90,10 +102,11 @@ function SimulateOrder({ data, refresh }: Props) {
     }
   }
 
-  if (data.products.length === 0) return <p className="muted card">Add a product first, then simulate orders against it.</p>
+  if (data.products.length === 0) return <p className="muted">Add a product first, then simulate orders against it.</p>
 
   return (
-    <form className="card row" onSubmit={submit}>
+    <form className="stack" onSubmit={submit}>
+      <p className="muted small">Sends an order the way a sales channel's webhook would. It reserves stock if there's enough, or gets rejected.</p>
       <label>
         Channel
         <select value={channel} onChange={e => setChannel(e.target.value)}>
@@ -103,7 +116,7 @@ function SimulateOrder({ data, refresh }: Props) {
           <option value="pos">In store</option>
         </select>
       </label>
-      <label className="grow">
+      <label>
         Product
         <select required value={productId} onChange={e => setProductId(e.target.value)}>
           <option value="" disabled>Choose…</option>
@@ -111,8 +124,8 @@ function SimulateOrder({ data, refresh }: Props) {
         </select>
       </label>
       <label>Quantity<input type="number" min={1} max={10000} required value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
+      {result && <p className={result.ok ? 'ok' : 'error'} role="status">{result.text}</p>}
       <button className="primary">Place order</button>
-      {result && <p className={`full ${result.ok ? 'ok' : 'error'}`} role="status">{result.text}</p>}
     </form>
   )
 }
