@@ -72,15 +72,18 @@ function App() {
 
   if (!signedIn) return <Login notice={notice} onSignedIn={() => { setNotice(null); setSignedIn(true) }} />
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'products', label: 'Products' },
-    { id: 'orders', label: 'Orders' },
-    { id: 'channels', label: 'Channels' },
+  const open = data?.orders.filter(o => o.status === 'CONFIRMED').length ?? 0
+  const connected = data?.channels.filter(c => c.connected) ?? []
+  const failing = connected.reduce((n, c) => n + c.failed, 0)
+  const tabs: { id: Tab; label: string; count: string | null; alert?: boolean }[] = [
+    { id: 'products', label: 'Products', count: data && `${data.products.length}` },
+    { id: 'orders', label: 'Orders', count: data && `${open} open` },
+    { id: 'channels', label: 'Channels', count: data && (failing ? `${failing} failed` : `${connected.length} connected`), alert: failing > 0 },
   ]
 
   return (
     <div className="shell">
-      <header className="topbar">
+      <aside className="sidebar">
         <span className="brand">StockSync</span>
         <nav className="tabs" aria-label="Sections">
           {tabs.map(t => (
@@ -91,11 +94,15 @@ function App() {
               onClick={() => setTab(t.id)}
             >
               {t.label}
+              {t.count && <span className={t.alert ? 'count alert' : 'count'}>{t.count}</span>}
             </button>
           ))}
         </nav>
-        <button className="link" onClick={signOut}>Sign out</button>
-      </header>
+        <div className="account">
+          {data && <span className="email" title={data.account.email}>{data.account.email}</span>}
+          <button className="link" onClick={signOut}>Sign out</button>
+        </div>
+      </aside>
 
       <main className="content">
         {loadError && <p className="banner error" role="alert">{loadError}</p>}
