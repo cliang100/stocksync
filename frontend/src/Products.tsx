@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError, CHANNEL_NAMES, type Listing, type Product } from './api'
 import type { Data } from './App'
 import Drawer from './Drawer'
+import Activity from './Activity'
 import { ago } from './format'
 
 // shortcut: one fixed threshold for every product; per-product reorder points would replace it.
@@ -36,50 +37,55 @@ export default function Products({ data, refresh }: Props) {
       <Drawer open={adding} title="Add product" onClose={() => setAdding(false)}>
         <AddProduct refresh={refresh} onAdded={() => setAdding(false)} />
       </Drawer>
-      {data.products.length === 0 ? (
-        <p className="empty muted">No products yet. Add one to start tracking its stock.</p>
-      ) : shown.length === 0 ? (
-        <p className="empty muted">No products match “{query.trim()}”.</p>
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Available</th>
-                {connected.length === 0
-                  ? <th>Channels</th>
-                  : connected.map(c => (
-                    <th key={c.channel} className="num">
-                      <span className={`ch ch-${c.channel.toLowerCase()}`}>{CHANNEL_NAMES[c.channel]}</span>
-                    </th>
+      <div className="split">
+        <div className="split-main">
+          {data.products.length === 0 ? (
+            <p className="empty muted">No products yet. Add one to start tracking its stock.</p>
+          ) : shown.length === 0 ? (
+            <p className="empty muted">No products match “{query.trim()}”.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Available</th>
+                    {connected.length === 0
+                      ? <th>Channels</th>
+                      : connected.map(c => (
+                        <th key={c.channel} className="num">
+                          <span className={`ch ch-${c.channel.toLowerCase()}`}>{CHANNEL_NAMES[c.channel]}</span>
+                        </th>
+                      ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map(p => (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="product">
+                          <span className={`thumb ${tone(p.sku)}`} aria-hidden="true">{initials(p.name)}</span>
+                          <div>
+                            <div className="strong">{p.name}</div>
+                            <div className="mono muted">{p.sku}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td><Stock product={p} refresh={refresh} /></td>
+                      {connected.length === 0
+                        ? <td className="muted">No channels connected</td>
+                        : connected.map(c => (
+                          <td key={c.channel} className="num"><ListingCell listing={p.listings.find(l => l.channel === c.channel)} /></td>
+                        ))}
+                    </tr>
                   ))}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map(p => (
-                <tr key={p.id}>
-                  <td>
-                    <div className="product">
-                      <span className={`thumb ${tone(p.sku)}`} aria-hidden="true">{initials(p.name)}</span>
-                      <div>
-                        <div className="strong">{p.name}</div>
-                        <div className="mono muted">{p.sku}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td><Stock product={p} refresh={refresh} /></td>
-                  {connected.length === 0
-                    ? <td className="muted">No channels connected</td>
-                    : connected.map(c => (
-                      <td key={c.channel} className="num"><ListingCell listing={p.listings.find(l => l.channel === c.channel)} /></td>
-                    ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
-      )}
+        <Activity data={data} />
+      </div>
     </>
   )
 }
