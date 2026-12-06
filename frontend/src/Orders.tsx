@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { api, type Order } from './api'
+import { api, CHANNEL_NAMES, type Order } from './api'
 import type { Data } from './App'
 import Drawer from './Drawer'
+
+const placed = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 interface Props {
   data: Data
@@ -56,14 +58,14 @@ export default function Orders({ data, refresh }: Props) {
               {data.orders.map(o => (
                 <tr key={o.id}>
                   <td className="mono">{o.externalOrderId}</td>
-                  <td>{o.channel}</td>
+                  <td><span className={`ch ch-${o.channel.toLowerCase()}`}>{CHANNEL_NAMES[o.channel.toUpperCase()] ?? o.channel}</span></td>
                   <td>
                     {o.items.length === 0
                       ? <span className="muted">—</span>
                       : o.items.map(i => `${i.quantity} × ${skuById.get(i.productId) ?? `#${i.productId}`}`).join(', ')}
                   </td>
-                  <td><span className={`status ${o.status.toLowerCase()}`}>{o.status.toLowerCase()}</span></td>
-                  <td className="muted">{new Date(o.createdAt).toLocaleString()}</td>
+                  <td><span className={`status ${o.status.toLowerCase()}`}>{o.status[0] + o.status.slice(1).toLowerCase()}</span></td>
+                  <td className="muted">{placed.format(new Date(o.createdAt))}</td>
                   <td className="actions">
                     {o.status === 'CONFIRMED' && (
                       <>
