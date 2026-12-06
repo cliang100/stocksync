@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, setUnauthorizedHandler, token, type Account, type ChannelSummary, type Order, type Product } from './api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, CHANNEL_NAMES, setUnauthorizedHandler, token, type Account, type ChannelSummary, type Order, type Product } from './api'
 import Login from './Login'
 import Products from './Products'
 import Orders from './Orders'
@@ -7,6 +7,7 @@ import Channels from './Channels'
 
 type Tab = 'products' | 'orders' | 'channels'
 const POLL_MS = 3000
+const TOAST_MS = 4000
 const ICONS: Record<Tab, string> = {
   products: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
   orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6',
@@ -31,9 +32,12 @@ function App() {
   const [data, setData] = useState<Data | null>(null)
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const lastPushes = useRef<Map<string, string> | null>(null)
 
   const signOut = useCallback(() => {
     token.clear()
+    lastPushes.current = null
     setSignedIn(false)
     setData(null)
   }, [])
@@ -44,6 +48,12 @@ function App() {
     try {
       const [account, products, orders, channels] = await Promise.all([api.account(), api.products(), api.orders(), api.channels()])
       setData({ account, products, orders, channels })
+      const pushes = new Map(products.flatMap(p => p.listings.filter(l => l.syncedAt).map(l => [`${p.id}:${l.channel}`, l.syncedAt!])))
+      if (lastPushes.current) {
+        const text = describePushes(products, lastPushes.current)
+        if (text) setToast(text)
+      }
+      lastPushes.current = pushes
       setLoadError('')
     } catch (e) {
       setLoadError((e as Error).message)
@@ -74,6 +84,12 @@ function App() {
     tick()
     return () => window.clearTimeout(timer)
   }, [signedIn, refresh])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), TOAST_MS)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   if (!signedIn) return <Login notice={notice} onSignedIn={() => { setNotice(null); setSignedIn(true) }} />
 
@@ -127,8 +143,28 @@ function App() {
           <Channels data={data} refresh={refresh} />
         )}
       </main>
+
+      {toast && (
+        <div className="toast" role="status">
+          <span className="event-icon synced" aria-hidden="true"><Icon d="M5 12l4 4 10-10" /></span>
+          <div><div className="strong">Stock updated</div><div className="muted small">{toast}</div></div>
+        </div>
+      )}
     </div>
   )
+}
+
+const and = new Intl.ListFormat('en', { type: 'conjunction' })
+
+// Compares each listing's last push with the previous poll, so the toast only reports pushes that just happened.
+function describePushes(products: Product[], before: Map<string, string>) {
+  const changed = products
+    .map(p => ({ p, listings: p.listings.filter(l => l.syncedAt && l.syncedAt !== before.get(`${p.id}:${l.channel}`)) }))
+    .filter(c => c.listings.length > 0)
+  if (changed.length === 0) return null
+  if (changed.length > 1) return `Pushed new stock for ${changed.length} products`
+  const { p, listings } = changed[0]
+  return `${p.name} is now ${listings[0].syncedQuantity} on ${and.format(listings.map(l => CHANNEL_NAMES[l.channel]))}`
 }
 
 function Icon({ d }: { d: string }) {

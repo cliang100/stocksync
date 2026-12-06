@@ -173,6 +173,15 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 .event-icon.shipped { background: var(--info-bg); color: var(--info); }
 .event-icon.cancelled { background: var(--lilac-bg); color: var(--lilac); }
 
+.toast {
+  position: fixed; right: 24px; bottom: 24px; z-index: 10; max-width: min(380px, calc(100vw - 48px));
+  display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 12px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 14px 36px rgba(29, 27, 46, 0.14);
+  animation: rise 180ms ease-out;
+}
+@keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
 .product { display: flex; align-items: center; gap: 12px; }
 .thumb { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; flex-shrink: 0; font-weight: 600; }
 .pill { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; font-weight: 600; }
