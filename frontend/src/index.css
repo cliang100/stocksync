@@ -179,7 +179,8 @@ th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--bo
 th { font-size: 0.86rem; font-weight: 500; color: var(--muted); }
 tbody tr:last-child td { border-bottom: none; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
-td.actions { display: flex; gap: 6px; justify-content: flex-end; }
+td.actions { text-align: right; }
+td.actions > * + * { margin-left: 6px; }
 td .mono.muted { font-size: 0.86rem; }
 
 .inline { display: inline-flex; gap: 6px; align-items: center; }
