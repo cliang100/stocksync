@@ -34,39 +34,62 @@ export default function Channels({ data, refresh }: Props) {
         </div>
       </header>
       {error && <p className="banner error" role="alert">{error}</p>}
-      <div className="cards">
-        {data.channels.map(c => (
-          <section key={c.channel} className="card channel">
-            <header>
-              <h2>{CHANNEL_NAMES[c.channel]}</h2>
-              <span className={c.connected ? 'status confirmed' : 'status'}>{c.connected ? 'connected' : 'off'}</span>
-            </header>
-            {c.connected && (
-              <dl className="counts">
-                <div><dt>Synced</dt><dd>{c.synced}</dd></div>
-                <div><dt>Syncing</dt><dd>{c.pending}</dd></div>
-                <div><dt>Failed</dt><dd className={c.failed ? 'error' : undefined}>{c.failed}</dd></div>
-              </dl>
-            )}
-            <div className="actions">
-              {c.connected ? (
-                <>
-                  {c.failed > 0 && <button className="small" onClick={() => run(() => api.retry(c.channel))}>Retry failed</button>}
-                  <button className="small subtle" onClick={() => run(() => api.disconnect(c.channel))}>Disconnect</button>
-                </>
-              ) : (
-                <button
-                  className="small primary"
-                  disabled={!verified}
-                  title={verified ? undefined : 'Verify your email to connect channels'}
-                  onClick={() => run(() => api.connect(c.channel))}
-                >
-                  Connect
-                </button>
-              )}
-            </div>
-          </section>
-        ))}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Channel</th>
+              <th>Sync</th>
+              <th><span className="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.channels.map(c => {
+              const total = c.synced + c.pending + c.failed
+              return (
+                <tr key={c.channel}>
+                  <td>
+                    <div className={`ch ch-${c.channel.toLowerCase()} strong`}>{CHANNEL_NAMES[c.channel]}</div>
+                    <div className="muted small">{c.connected ? 'Connected' : 'Not connected'}</div>
+                  </td>
+                  <td className="sync-col">
+                    {c.connected ? (
+                      <>
+                        <div className="bar segments" aria-hidden="true">
+                          {total > 0 && (['synced', 'pending', 'failed'] as const).map(k => (
+                            <span key={k} className={k} style={{ width: `${(c[k] / total) * 100}%` }} />
+                          ))}
+                        </div>
+                        <div className="muted small">
+                          {c.synced} synced, {c.pending} syncing, <span className={c.failed ? 'error' : undefined}>{c.failed} failed</span>
+                        </div>
+                      </>
+                    ) : (
+                      <span className="muted small">Connect to start pushing stock to {CHANNEL_NAMES[c.channel]}.</span>
+                    )}
+                  </td>
+                  <td className="actions">
+                    {c.connected ? (
+                      <>
+                        {c.failed > 0 && <button className="small" onClick={() => run(() => api.retry(c.channel))}>Retry failed</button>}
+                        <button className="small subtle" onClick={() => run(() => api.disconnect(c.channel))}>Disconnect</button>
+                      </>
+                    ) : (
+                      <button
+                        className="small primary"
+                        disabled={!verified}
+                        title={verified ? undefined : 'Verify your email to connect channels'}
+                        onClick={() => run(() => api.connect(c.channel))}
+                      >
+                        Connect
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
     </>
   )

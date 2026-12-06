@@ -221,13 +221,11 @@ td .mono.muted { font-size: 0.86rem; }
 @keyframes pulse { 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) { .sync.pending::after { animation: none; } }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
-.channel { display: flex; flex-direction: column; gap: 14px; }
-.channel header { display: flex; justify-content: space-between; align-items: center; }
-.channel .actions { display: flex; gap: 8px; margin-top: auto; }
-.counts { display: flex; gap: 20px; margin: 0; }
-.counts dt { font-size: 0.8rem; color: var(--muted); }
-.counts dd { margin: 0; font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sync-col { width: 55%; }
+.bar.segments { display: flex; max-width: 360px; margin-bottom: 4px; background: var(--neutral-bg); }
+.bar.segments .pending { background: var(--reserved); }
+.bar.segments .failed { background: var(--bad); }
+.bar.segments .synced { background: var(--available); }
 
 @media (max-width: 640px) {
   .shell { grid-template-columns: 1fr; }
