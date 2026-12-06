@@ -2,6 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError, CHANNEL_NAMES, type Listing, type Product } from './api'
 import type { Data } from './App'
 import Drawer from './Drawer'
+import { ago } from './format'
+
+// shortcut: one fixed threshold for every product; per-product reorder points would replace it.
+const LOW_STOCK = 5
+const TONES = ['sky', 'lilac', 'mint', 'peach']
 
 interface Props {
   data: Data
@@ -11,25 +16,30 @@ interface Props {
 export default function Products({ data, refresh }: Props) {
   const connected = data.channels.filter(c => c.connected)
   const [adding, setAdding] = useState(false)
-  const units = data.products.reduce((n, p) => n + p.available, 0)
-  const soldOut = data.products.filter(p => p.available === 0).length
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const shown = data.products.filter(p => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
 
   return (
     <>
       <header className="page-head">
         <div>
           <h1>Products</h1>
-          <p className="muted">
-            {data.products.length} products, {units} units available{soldOut > 0 && `, ${soldOut} out of stock`}
-          </p>
+          <p className="muted">One stock count, pushed to every connected channel.</p>
         </div>
-        <button className="primary" onClick={() => setAdding(true)}>Add product</button>
+        <div className="head-actions">
+          <input type="search" aria-label="Search products" placeholder="Search by name or SKU" value={query} onChange={e => setQuery(e.target.value)} />
+          <button className="primary" onClick={() => setAdding(true)}>Add product</button>
+        </div>
       </header>
+      <Totals data={data} />
       <Drawer open={adding} title="Add product" onClose={() => setAdding(false)}>
         <AddProduct refresh={refresh} onAdded={() => setAdding(false)} />
       </Drawer>
       {data.products.length === 0 ? (
         <p className="empty muted">No products yet. Add one to start tracking its stock.</p>
+      ) : shown.length === 0 ? (
+        <p className="empty muted">No products match “{query.trim()}”.</p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -47,11 +57,16 @@ export default function Products({ data, refresh }: Props) {
               </tr>
             </thead>
             <tbody>
-              {data.products.map(p => (
+              {shown.map(p => (
                 <tr key={p.id}>
                   <td>
-                    <div className="strong">{p.name}</div>
-                    <div className="mono muted">{p.sku}</div>
+                    <div className="product">
+                      <span className={`thumb ${tone(p.sku)}`} aria-hidden="true">{initials(p.name)}</span>
+                      <div>
+                        <div className="strong">{p.name}</div>
+                        <div className="mono muted">{p.sku}</div>
+                      </div>
+                    </div>
                   </td>
                   <td><Stock product={p} refresh={refresh} /></td>
                   {connected.length === 0
@@ -69,7 +84,47 @@ export default function Products({ data, refresh }: Props) {
   )
 }
 
-// The bar is on-hand stock: the amber part is held by open orders, the green part can still be sold.
+function Totals({ data }: { data: Data }) {
+  const units = data.products.reduce((n, p) => n + p.available, 0)
+  const held = data.products.reduce((n, p) => n + p.reserved, 0)
+  const open = data.orders.filter(o => o.status === 'CONFIRMED').length
+  const low = data.products.filter(p => p.available < LOW_STOCK)
+  const connected = data.channels.filter(c => c.connected)
+  const inSync = connected.filter(c => c.pending === 0 && c.failed === 0).length
+  const lastPush = data.products.flatMap(p => p.listings).map(l => l.syncedAt).filter(t => t !== null).sort().at(-1)
+
+  return (
+    <dl className="kpis">
+      <div className="kpi mint">
+        <dt>Units available</dt><dd>{units}</dd>
+        <dd className="note">across {data.products.length} products</dd>
+      </div>
+      <div className="kpi peach">
+        <dt>Held for open orders</dt><dd>{held}</dd>
+        <dd className="note">{open} {open === 1 ? 'order' : 'orders'} waiting</dd>
+      </div>
+      <div className="kpi lilac">
+        <dt>Running low</dt><dd>{low.length}</dd>
+        <dd className="note">{low.length ? low.map(p => p.name).join(', ') : `Everything has ${LOW_STOCK}+ left`}</dd>
+      </div>
+      <div className="kpi sky">
+        <dt>Channels in sync</dt><dd>{inSync}/{connected.length}</dd>
+        <dd className="note">{connected.length === 0 ? 'None connected yet' : lastPush ? `Last push ${ago(lastPush)}` : 'Waiting for the first push'}</dd>
+      </div>
+    </dl>
+  )
+}
+
+function initials(name: string) {
+  return name.split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase()).join('')
+}
+
+// Same SKU, same color, so a product keeps its tile color between visits.
+function tone(sku: string) {
+  return TONES[[...sku].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length]
+}
+
+// The bar is on-hand stock: the orange part is held by open orders, the green part can still be sold.
 function Stock({ product: p, refresh }: { product: Product; refresh: () => Promise<void> }) {
   return (
     <div className="stock">
@@ -81,6 +136,9 @@ function Stock({ product: p, refresh }: { product: Product; refresh: () => Promi
       </div>
       <div className="stock-sub muted">
         <span className="swatch">{p.reserved} reserved</span> of <StockCell product={p} refresh={refresh} /> on hand
+        {p.available === 0
+          ? <span className="pill bad">Out of stock</span>
+          : p.available < LOW_STOCK && <span className="pill warn">Running low</span>}
       </div>
     </div>
   )
