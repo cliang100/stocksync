@@ -49,6 +49,9 @@ export default function Login({ notice, onSignedIn }: { notice: Notice | null; o
         </p>
       )}
 
+      <button className="primary demo" onClick={demo} disabled={busy}>Try the demo, no sign-up needed</button>
+      <p className="muted small">Creates a private sample account with products, connected channels and a few orders.</p>
+
       <form className="card" onSubmit={submit}>
         <h2>{mode === 'login' ? 'Sign in' : 'Create an account'}</h2>
         <label>
@@ -67,16 +70,13 @@ export default function Login({ notice, onSignedIn }: { notice: Notice | null; o
           />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>
+        <button disabled={busy}>
           {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Sign up'}
         </button>
         <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }}>
           {mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'}
         </button>
       </form>
-
-      <button className="demo" onClick={demo} disabled={busy}>Try the demo, no sign-up needed</button>
-      <p className="muted small">Creates a private sample account with products, connected channels and a few orders.</p>
     </main>
   )
 }
