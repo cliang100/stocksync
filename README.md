@@ -139,12 +139,12 @@ The `dev` profile supplies a development JWT secret and points email at Mailpit.
 cd backend && ./mvnw test     # needs Docker for Testcontainers
 ```
 
-51 tests, most of them against a real PostgreSQL in Testcontainers:
+55 tests, most of them against a real PostgreSQL in Testcontainers:
 
 - **API:** auth, validation, error responses, ownership checks, idempotent replays, fulfill and cancel.
-- **Accounts:** rate limits, disposable domains, and the verification flow (links work once, expire, and are replaced on resend; channels stay locked until verified).
+- **Accounts:** rate limits per IP and per account, CORS, disposable domains, the verification flow (links work once, expire, and are replaced on resend; channels stay locked until verified), and demo accounts being deleted after a day.
 - **Concurrency:** 200 threads racing for 10 units, 50 identical orders at once, a fulfill and a cancel racing on the same order.
-- **Channel sync:** a change landing during a push is sent again, many changes collapse into one push, retries give up after six attempts, parallel workers push each listing exactly once.
+- **Channel sync:** a change landing during a push is sent again, many changes collapse into one push, retries give up after six attempts, an unexpected error counts as a failed attempt without stopping the batch, parallel workers push each listing exactly once.
 - **Schema:** the database constraints themselves.
 
 CI also runs the Postman collection against the built jar, lints and builds the frontend, audits npm dependencies, and builds the Docker image. The [load test](loadtest/README.md) runs separately.
@@ -165,6 +165,7 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 - Channels are simulated. A real integration would need one client per marketplace API, plus OAuth.
 - Each product has one stock count; there are no warehouses or locations.
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
+- The dashboard loads the 50 newest orders, and its open-order counts come from those. Older orders are reachable through the API's `page` parameter.
 - Rate limit counts live in memory, so they reset on restart and aren't shared between instances. More than one instance would need them in Redis or Postgres.
 - The disposable-domain list is short and static. New throwaway providers appear daily, so it only stops casual use.
 - All buyers of one product queue on its inventory row. That's the price of the no-oversell guarantee. Orders for different products don't wait on each other.
