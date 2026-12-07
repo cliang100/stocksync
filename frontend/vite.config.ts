@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // Same /api prefix as the Netlify redirect, so the app never needs CORS.
+    // Deployed builds call VITE_API_URL instead (see scripts/netlify-build.sh).
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
