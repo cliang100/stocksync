@@ -42,7 +42,11 @@ function App() {
     setData(null)
   }, [])
 
-  useEffect(() => setUnauthorizedHandler(signOut), [signOut])
+  // Tokens last an hour; say why the app went back to the sign-in page.
+  useEffect(() => setUnauthorizedHandler(() => {
+    signOut()
+    setNotice({ ok: false, text: 'Your session expired. Sign in again.' })
+  }), [signOut])
 
   const refresh = useCallback(async () => {
     try {
