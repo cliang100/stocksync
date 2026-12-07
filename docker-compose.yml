@@ -31,6 +31,8 @@ services:
       DATABASE_URL: jdbc:postgresql://db:5432/stocksync
       SPRING_PROFILES_ACTIVE: dev
       SPRING_MAIL_HOST: mailpit
+      # The load test sends 2,000 orders from one account; the default allows 120 writes a minute.
+      STOCKSYNC_RATELIMIT_WRITESPERMINUTE: 100000
     depends_on:
       db:
         condition: service_healthy

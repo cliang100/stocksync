@@ -32,11 +32,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** Signup and login protections. Each test sends from its own IP so rate limits don't leak between tests. */
+/** Account protections. Each test sends from its own IP or account so rate limits don't leak between tests. */
 @Testcontainers
 @SpringBootTest(properties = {
         "stocksync.rate-limit.signups-per-hour=2",
-        "stocksync.rate-limit.logins-per-minute=3"})
+        "stocksync.rate-limit.logins-per-minute=3",
+        "stocksync.rate-limit.writes-per-minute=5"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AuthHardeningTests {
@@ -132,6 +133,31 @@ class AuthHardeningTests {
         assertThat(latest).isNotEqualTo(first);
         verifyLink(first).andExpect(status().isBadRequest());
         verifyLink(latest).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void writesAreLimitedPerAccount() throws Exception {
+        String jwt = demoToken();
+        for (int i = 0; i < 5; i++) {
+            createProduct(jwt, "W" + i).andExpect(status().isCreated());
+        }
+        createProduct(jwt, "W5")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+        mockMvc.perform(get("/products").headers(bearer(jwt))).andExpect(status().isOk()); // reads don't count
+        createProduct(demoToken(), "W5").andExpect(status().isCreated()); // other accounts have their own limit
+    }
+
+    private String demoToken() throws Exception {
+        String body = send("10.0.6.1", "/auth/demo", "{}").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.token");
+    }
+
+    private ResultActions createProduct(String jwt, String sku) throws Exception {
+        return mockMvc.perform(post("/products").headers(bearer(jwt))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"" + sku + "\",\"name\":\"Mug\",\"onHand\":1}"));
     }
 
     private String lastLinkFor(String email) {

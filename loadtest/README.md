@@ -7,7 +7,7 @@ docker compose --profile full up -d --build
 docker run --rm --network host -v "$PWD/loadtest:/scripts" grafana/k6:1.4.2 run /scripts/oversell.js
 ```
 
-Set `BASE_URL` with `-e BASE_URL=https://...` to point it at a deployed backend.
+The compose file lifts the per-account write limit (120 a minute by default) for this. Set `BASE_URL` with `-e BASE_URL=https://...` to point it at a deployed backend, after setting `STOCKSYNC_RATELIMIT_WRITESPERMINUTE=100000` there too.
 
 ## Results
 
