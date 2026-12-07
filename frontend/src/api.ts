@@ -1,5 +1,5 @@
-// In development Vite proxies /api to the backend; on Netlify a redirect does.
-const BASE = '/api'
+// In development Vite proxies /api to the backend; deployed builds call the backend's URL directly.
+const BASE = import.meta.env.VITE_API_URL ?? '/api'
 const TOKEN_KEY = 'stocksync_token'
 
 export type Channel = 'SHOPIFY' | 'AMAZON' | 'EBAY'

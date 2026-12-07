@@ -28,7 +28,7 @@ Inventory and order hub for sellers who list the same products on several sales 
 
 ```mermaid
 flowchart LR
-    UI[React dashboard] -->|/api| API[Spring Boot API]
+    UI[React dashboard] -->|REST + JWT| API[Spring Boot API]
     CH[Sales channel webhook] -->|POST /orders| API
     API -->|reserve, release, ship| DB[(PostgreSQL)]
     W[Sync worker] -->|claim due listings| DB
@@ -129,7 +129,7 @@ The `dev` profile supplies a development JWT secret and points email at Mailpit.
 | `DATABASE_USERNAME` | `stocksync` | Database user |
 | `DATABASE_PASSWORD` | `stocksync` | Database password |
 | `PORT` | `8080` | HTTP port |
-| `APP_URL` | `http://localhost:5173` | Frontend address that verification links point to |
+| `APP_URL` | `http://localhost:5173` | Frontend address: verification links point to it, and it's the only origin allowed to call the API (CORS) |
 | `MAIL_FROM` | `StockSync <no-reply@stocksync.dev>` | Sender of verification emails |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | unset | SMTP server. Without a host, verification links are written to the log instead of emailed |
 
@@ -156,7 +156,7 @@ Free tiers that don't expire: the API on Render, Postgres on Neon, the UI on Net
 1. **Neon:** create a project and copy the connection details. The JDBC URL is `jdbc:postgresql://<host>/<database>?sslmode=require`; the user and password go in their own variables.
 2. **Render:** create a Blueprint from this repo. `render.yaml` builds `backend/Dockerfile`, generates `JWT_SECRET`, and asks for the database variables, `APP_URL` (the Netlify URL) and SMTP settings. Flyway creates the tables on first start.
    - For email, [Resend](https://resend.com)'s free tier works over SMTP: host `smtp.resend.com`, port `587`, username `resend`, password an API key. Sending from your own domain needs DNS records; until then, leave the SMTP variables unset and the links go to the Render log.
-3. **Netlify:** create a site with base directory `frontend` and set `BACKEND_URL` to the Render URL. The build writes a redirect that proxies `/api/*` to the backend, so the browser only talks to one origin and CORS isn't needed.
+3. **Netlify:** create a site with base directory `frontend` and set `BACKEND_URL` to the Render URL. The build points the app at it and adds it to the Content-Security-Policy. The browser calls the backend directly rather than through a Netlify proxy, so rate limits see each visitor's own IP; the backend only accepts cross-origin calls from `APP_URL`.
 
 Render's free instance sleeps after 15 minutes without traffic, so the first request after that takes about a minute, and the sync worker pauses while it sleeps.
 
@@ -166,7 +166,6 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 - Each product has one stock count; there are no warehouses or locations.
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
 - Rate limit counts live in memory, so they reset on restart and aren't shared between instances. More than one instance would need them in Redis or Postgres.
-- Behind Netlify's proxy, the API sees Netlify's address rather than the visitor's, so all visitors would share one rate limit bucket. Trusting Netlify's client-IP header, or calling the API directly with CORS, would fix it.
 - The disposable-domain list is short and static. New throwaway providers appear daily, so it only stops casual use.
 - Demo accounts are never cleaned up.
 - All buyers of one product queue on its inventory row. That's the price of the no-oversell guarantee. Orders for different products don't wait on each other.

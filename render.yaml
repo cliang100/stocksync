@@ -16,7 +16,7 @@ services:
         sync: false
       - key: DATABASE_PASSWORD
         sync: false
-      # The Netlify URL; verification emails link here.
+      # The Netlify URL: verification emails link here, and it's the only origin allowed to call the API.
       - key: APP_URL
         sync: false
       # SMTP, e.g. smtp.resend.com / 587 / resend / <API key>. Leave them unset to log links instead.
