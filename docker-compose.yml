@@ -1,3 +1,4 @@
+# Ports are bound to 127.0.0.1 so the dev database and inbox aren't reachable from the local network.
 services:
   db:
     image: postgres:17
@@ -6,7 +7,7 @@ services:
       POSTGRES_PASSWORD: stocksync
       POSTGRES_DB: stocksync
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,15 +19,15 @@ services:
   mailpit:
     image: axllent/mailpit:v1.33.1
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   # docker compose --profile full up --build runs the backend too; for development, start only db and mailpit.
   backend:
     build: ./backend
     profiles: ["full"]
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/stocksync
       SPRING_PROFILES_ACTIVE: dev
