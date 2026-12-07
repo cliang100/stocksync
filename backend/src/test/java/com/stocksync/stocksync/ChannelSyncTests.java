@@ -167,6 +167,23 @@ class ChannelSyncTests {
     }
 
     @Test
+    void unexpectedErrorsCountAsFailedAttempts() {
+        long broken = createProduct("SKU-SYNC-8", 5);
+        long fine = createProduct("SKU-SYNC-9", 5);
+        channels.connect(ownerId, Channel.SHOPIFY);
+        doThrow(new IllegalStateException("bug in the client")).when(client)
+                .pushStock(anyLong(), eq(Channel.SHOPIFY), eq("SKU-SYNC-8"), anyInt(), anyLong());
+
+        assertThat(worker.runOnce()).isEqualTo(2);
+
+        assertThat(status(fine, Channel.SHOPIFY)).isEqualTo("SYNCED");
+        assertThat(jdbc.queryForMap("SELECT status, attempts, last_error FROM channel_listings WHERE product_id = ?", broken))
+                .containsEntry("status", "PENDING")
+                .containsEntry("attempts", 1)
+                .containsEntry("last_error", "Unexpected error");
+    }
+
+    @Test
     void parallelWorkersPushEachListingOnce() throws Exception {
         channels.connect(ownerId, Channel.SHOPIFY);
         for (int i = 0; i < 40; i++) {

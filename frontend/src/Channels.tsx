@@ -9,15 +9,19 @@ interface Props {
 
 export default function Channels({ data, refresh }: Props) {
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const { verified } = data.account
 
   async function run(action: () => Promise<unknown>) {
+    setBusy(true)
     try {
       await action()
       setError('')
       await refresh()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -71,13 +75,13 @@ export default function Channels({ data, refresh }: Props) {
                   <td className="actions">
                     {c.connected ? (
                       <>
-                        {c.failed > 0 && <button className="small" onClick={() => run(() => api.retry(c.channel))}>Retry failed</button>}
-                        <button className="small subtle" onClick={() => run(() => api.disconnect(c.channel))}>Disconnect</button>
+                        {c.failed > 0 && <button className="small" disabled={busy} onClick={() => run(() => api.retry(c.channel))}>Retry failed</button>}
+                        <button className="small subtle" disabled={busy} onClick={() => run(() => api.disconnect(c.channel))}>Disconnect</button>
                       </>
                     ) : (
                       <button
                         className="small primary"
-                        disabled={!verified}
+                        disabled={!verified || busy}
                         title={verified ? undefined : 'Verify your email to connect channels'}
                         onClick={() => run(() => api.connect(c.channel))}
                       >

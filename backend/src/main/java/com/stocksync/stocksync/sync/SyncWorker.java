@@ -34,11 +34,20 @@ public class SyncWorker {
             try {
                 client.pushStock(claim.ownerId(), claim.channel(), claim.sku(), claim.available(), claim.seq());
                 repository.recordSuccess(claim);
-            } catch (ChannelPushException e) {
+            } catch (RuntimeException e) {
+                // Anything else (a client bug, a response it can't parse) counts as a failed attempt too,
+                // so one bad listing can't stall the rest of the batch or retry forever.
+                boolean expected = e instanceof ChannelPushException;
+                String error = expected ? e.getMessage() : "Unexpected error";
                 Duration retryIn = backoff(claim.attempts() + 1);
-                log.info("Push of {} to {} failed (attempt {}), retrying in {}s: {}",
-                        claim.sku(), claim.channel(), claim.attempts() + 1, retryIn.toSeconds(), e.getMessage());
-                repository.recordFailure(claim, e.getMessage(), retryIn, MAX_ATTEMPTS);
+                if (expected) {
+                    log.info("Push of {} to {} failed (attempt {}), retrying in {}s: {}",
+                            claim.sku(), claim.channel(), claim.attempts() + 1, retryIn.toSeconds(), error);
+                } else {
+                    log.error("Push of {} to {} failed unexpectedly (attempt {})",
+                            claim.sku(), claim.channel(), claim.attempts() + 1, e);
+                }
+                repository.recordFailure(claim, error, retryIn, MAX_ATTEMPTS);
             }
         }
         return claims.size();

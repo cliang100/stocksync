@@ -109,6 +109,7 @@ public class AuthController {
         // Nobody knows this password; the account is only reachable through the token returned here.
         user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setEmailVerifiedAt(OffsetDateTime.now()); // there's no inbox to verify
+        user.setDemo(true); // DemoCleanup deletes it after a day
         user = userRepository.saveAndFlush(user);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(new LoginResponse(issueToken(user.getId())));
