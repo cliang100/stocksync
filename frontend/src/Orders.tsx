@@ -13,16 +13,20 @@ interface Props {
 export default function Orders({ data, refresh }: Props) {
   const skuById = new Map(data.products.map(p => [p.id, p.sku]))
   const [error, setError] = useState('')
+  const [pending, setPending] = useState<number | null>(null)
   const [simulating, setSimulating] = useState(false)
   const open = data.orders.filter(o => o.status === 'CONFIRMED').length
 
   async function act(action: (id: number) => Promise<Order>, id: number) {
+    setPending(id)
     try {
       await action(id)
       setError('')
       await refresh()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setPending(null)
     }
   }
 
@@ -69,8 +73,8 @@ export default function Orders({ data, refresh }: Props) {
                   <td className="actions">
                     {o.status === 'CONFIRMED' && (
                       <>
-                        <button className="small" onClick={() => act(api.fulfill, o.id)}>Fulfill</button>
-                        <button className="small subtle" onClick={() => act(api.cancel, o.id)}>Cancel</button>
+                        <button className="small" disabled={pending === o.id} onClick={() => act(api.fulfill, o.id)}>Fulfill</button>
+                        <button className="small subtle" disabled={pending === o.id} onClick={() => act(api.cancel, o.id)}>Cancel</button>
                       </>
                     )}
                   </td>
@@ -89,9 +93,12 @@ function SimulateOrder({ data, refresh }: Props) {
   const [productId, setProductId] = useState('')
   const [quantity, setQuantity] = useState('1')
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
 
+  // Each submit makes a new order ID, so a double click would otherwise place two orders.
   async function submit(e: FormEvent) {
     e.preventDefault()
+    setBusy(true)
     const externalOrderId = `${channel.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`
     try {
       const order = await api.placeOrder(channel, externalOrderId, [{ productId: Number(productId), quantity: Number(quantity) }])
@@ -101,6 +108,8 @@ function SimulateOrder({ data, refresh }: Props) {
       await refresh()
     } catch (err) {
       setResult({ ok: false, text: (err as Error).message })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -127,7 +136,7 @@ function SimulateOrder({ data, refresh }: Props) {
       </label>
       <label>Quantity<input type="number" min={1} max={10000} required value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
       {result && <p className={result.ok ? 'ok' : 'error'} role="status">{result.text}</p>}
-      <button className="primary">Place order</button>
+      <button className="primary" disabled={busy}>Place order</button>
     </form>
   )
 }

@@ -165,9 +165,11 @@ function StockCell({ product, refresh }: { product: Product; refresh: () => Prom
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(String(product.onHand))
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function save(e: FormEvent) {
     e.preventDefault()
+    setBusy(true)
     try {
       await api.setStock(product.id, Number(value))
       setEditing(false)
@@ -175,6 +177,8 @@ function StockCell({ product, refresh }: { product: Product; refresh: () => Prom
       await refresh()
     } catch (err) {
       setError((err as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -197,7 +201,7 @@ function StockCell({ product, refresh }: { product: Product; refresh: () => Prom
         onChange={e => setValue(e.target.value)}
         onKeyDown={e => e.key === 'Escape' && setEditing(false)}
       />
-      <button className="small">Save</button>
+      <button className="small" disabled={busy}>Save</button>
       {error && <span className="error">{error}</span>}
     </form>
   )
@@ -208,9 +212,11 @@ function AddProduct({ refresh, onAdded }: { refresh: () => Promise<void>; onAdde
   const [name, setName] = useState('')
   const [onHand, setOnHand] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    setBusy(true)
     try {
       await api.createProduct(sku.trim(), name.trim(), Number(onHand))
       setSku('')
@@ -222,6 +228,8 @@ function AddProduct({ refresh, onAdded }: { refresh: () => Promise<void>; onAdde
     } catch (err) {
       const fields = err instanceof ApiError && err.fieldErrors
       setError(fields ? Object.values(fields).join('. ') : (err as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -231,7 +239,7 @@ function AddProduct({ refresh, onAdded }: { refresh: () => Promise<void>; onAdde
       <label>Name<input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>
       <label>On hand<input type="number" min={0} required value={onHand} onChange={e => setOnHand(e.target.value)} /></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary">Add product</button>
+      <button className="primary" disabled={busy}>Add product</button>
     </form>
   )
 }
