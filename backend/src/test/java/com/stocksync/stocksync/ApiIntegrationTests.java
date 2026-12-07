@@ -150,9 +150,13 @@ class ApiIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
         String token = objectMapper.readValue(body, LoginResponse.class).token();
         mockMvc.perform(get("/products").headers(authHeaders(token))).andExpect(status().isOk());
-        mockMvc.perform(get("/account").headers(authHeaders(token)))
+        String account = mockMvc.perform(get("/account").headers(authHeaders(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.verified").value(true));
+                .andExpect(jsonPath("$.verified").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String email = objectMapper.readTree(account).get("email").asString();
+        // marked for DemoCleanup
+        assertThat(jdbc.queryForObject("SELECT demo FROM users WHERE email = ?", Boolean.class, email)).isTrue();
     }
 
     @Test

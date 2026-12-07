@@ -28,6 +28,9 @@ public class User {
     @Column(name = "email_verified_at")
     private OffsetDateTime emailVerifiedAt;
 
+    @Column(nullable = false)
+    private boolean demo;
+
     @Column(name = "verification_token_hash")
     private String verificationTokenHash;
 
@@ -64,6 +67,14 @@ public class User {
 
     public void setCreatedAt(OffsetDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public boolean isDemo() {
+        return demo;
+    }
+
+    public void setDemo(boolean demo) {
+        this.demo = demo;
     }
 
     public boolean isVerified() {

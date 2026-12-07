@@ -76,7 +76,7 @@ Ten stock changes in a row become one push of the latest number. A worker that c
 - **Rate limits.** 5 signups an hour and 10 logins a minute per IP address, and 120 changes (POST, PUT, DELETE) a minute per signed-in account, so a script on a free demo account can't flood the database. Over that, the API answers `429` with `Retry-After`. Counts are fixed windows kept in memory.
 - **Disposable emails.** Signup refuses addresses at about 40 common throwaway providers, and their subdomains.
 - **Email verification.** Signup emails a one-time link that lasts 24 hours. Only a SHA-256 hash of the token is stored, so a database leak doesn't expose working links. New accounts can sign in and look around right away, like Slack or GitHub, but connecting a sales channel returns `403` until the address is verified. Verification emails can be resent 3 times an hour, and each resend replaces the old link.
-- **Demo accounts** are created by the server (`POST /auth/demo`) and start out verified, since there's no inbox behind them.
+- **Demo accounts** are created by the server (`POST /auth/demo`) and start out verified, since there's no inbox behind them. A job deletes each one, with everything in it, a day later.
 
 ## API
 
@@ -167,7 +167,6 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
 - Rate limit counts live in memory, so they reset on restart and aren't shared between instances. More than one instance would need them in Redis or Postgres.
 - The disposable-domain list is short and static. New throwaway providers appear daily, so it only stops casual use.
-- Demo accounts are never cleaned up.
 - All buyers of one product queue on its inventory row. That's the price of the no-oversell guarantee. Orders for different products don't wait on each other.
 
 ## Project structure
