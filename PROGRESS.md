@@ -101,8 +101,24 @@ Questions for the owner:
   the `uri` field, or the CLI's `shopify.app.toml`. I couldn't run either against a real store, so
   check the first delivery shows up.
 
+### 4. Frontend tests: done
+
+- Vitest with jsdom and React Testing Library (dev dependencies only); `npm test` runs them and CI
+  runs it between lint and build.
+- `format.test.ts`: `ago()` at every unit boundary. Writing it showed a bug: 59.9 minutes read
+  "60 minutes ago" and 23.9 hours "24 hours ago". `ago()` now rounds before choosing the unit.
+- `api.test.ts`: token header, 401 on a signed-in request calls the session-expired handler, 401 on
+  sign-in doesn't, the 429 message is shown, field errors, non-JSON errors, network failure, and the
+  409 rejected order returned as data.
+- `App.test.tsx`: a 401 while signed in goes back to sign-in with "Your session expired."
+- `Products.test.tsx`: stock bar widths (25%, 100%, 0%) and the empty bar at zero on hand.
+- `Orders.test.tsx`: Place order is disabled while the request is in flight, and a double click
+  sends one order (the PR #4 fix).
+- `src/test-setup.ts` gives jsdom's `<dialog>` the `showModal`/`close` methods `Drawer` calls.
+
 ## How to run
 
 ```bash
 cd backend && ./mvnw test        # Java 25 and Docker
+cd frontend && npm ci && npm run lint && npm test && npm run build
 ```

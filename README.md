@@ -22,7 +22,7 @@ Inventory and order hub for sellers who list the same products on several sales 
 | Backend | Java 25, Spring Boot 4, Spring Security (JWT), Spring Data JPA, Flyway |
 | Database | PostgreSQL 17 |
 | Frontend | React 19, TypeScript, Vite |
-| Testing | JUnit 5, Testcontainers, MockMvc, Postman/Newman, k6 |
+| Testing | JUnit 5, Testcontainers, MockMvc, Vitest, React Testing Library, Postman/Newman, k6 |
 | Infra | Docker, GitHub Actions, Render, Neon, Netlify |
 
 ## How it works
@@ -161,7 +161,13 @@ cd backend && ./mvnw test     # needs Docker for Testcontainers
 - **Channel sync:** a change landing during a push is sent again, many changes collapse into one push, retries give up after six attempts, an unexpected error counts as a failed attempt without stopping the batch, parallel workers push each listing exactly once.
 - **Schema:** the database constraints themselves.
 
-CI also runs the Postman collection against the built jar, lints and builds the frontend, audits npm dependencies, and builds the Docker image. The [load test](loadtest/README.md) runs separately.
+```bash
+cd frontend && npm test       # Vitest and React Testing Library
+```
+
+The frontend tests cover relative-time formatting, the API client's error handling (an expired session, rate limits, validation errors, an unreachable server), the stock bar's reserved and available widths, and the place-order button staying disabled while an order is in flight.
+
+CI also runs the Postman collection against the built jar, lints, tests and builds the frontend, audits npm dependencies, and builds the Docker image. The [load test](loadtest/README.md) runs separately.
 
 ## Deploying
 
