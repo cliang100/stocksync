@@ -52,12 +52,12 @@ describe('api', () => {
 
   it('shows the server message for a 429', async () => {
     token.set('jwt-1')
-    respond(429, { status: 429, error: 'Too Many Requests', message: 'Too many attempts. Try again in 42 seconds.' })
+    respond(429, { status: 429, error: 'Too Many Requests', message: 'Too many attempts. Try again later.' })
 
     const err = await failure(api.createProduct('SKU-1', 'Mug', 3))
 
     expect(err.status).toBe(429)
-    expect(err.message).toBe('Too many attempts. Try again in 42 seconds.')
+    expect(err.message).toBe('Too many attempts. Try again later.')
   })
 
   it('keeps field errors from a validation failure', async () => {

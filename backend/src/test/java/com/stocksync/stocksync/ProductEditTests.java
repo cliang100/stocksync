@@ -159,7 +159,7 @@ class ProductEditTests {
 
         send(delete("/products/" + id), token, null)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Product " + id + " has open orders; fulfill or cancel them before deleting it"));
+                .andExpect(jsonPath("$.message").value("MUG-EDIT-7 has open orders; fulfill or cancel them before deleting it"));
         send(get("/products/" + id), token, null).andExpect(jsonPath("$.reserved").value(2));
     }
 

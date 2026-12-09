@@ -75,13 +75,13 @@ describe('editing a product', () => {
   })
 
   it('explains why a product with open orders stays', async () => {
-    stubFetch(409, { status: 409, message: 'Product 3 has open orders; fulfill or cancel them before deleting it' })
+    stubFetch(409, { status: 409, message: 'MUG-BLK has open orders; fulfill or cancel them before deleting it' })
     const { refresh, drawer } = openEditor()
 
     fireEvent.click(drawer.getByRole('button', { name: 'Delete…' }))
     fireEvent.click(drawer.getByRole('button', { name: 'Delete product' }))
 
-    expect(await drawer.findByRole('alert')).toHaveProperty('textContent', 'Product 3 has open orders; fulfill or cancel them before deleting it')
+    expect(await drawer.findByRole('alert')).toHaveProperty('textContent', 'MUG-BLK has open orders; fulfill or cancel them before deleting it')
     expect(refresh).not.toHaveBeenCalled()
   })
 })

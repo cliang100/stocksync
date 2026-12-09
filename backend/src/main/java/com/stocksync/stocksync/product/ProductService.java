@@ -114,10 +114,10 @@ public class ProductService {
     /** Removes the product with its stock and listings, unless open orders still hold some of it. */
     @Transactional
     public void deleteProduct(Long id, Long ownerId) {
-        productRepository.findByIdAndOwnerId(id, ownerId)
+        Product product = productRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ProductNotFoundException(id));
         if (inventoryRepository.deleteIfUnreserved(id) == 0) {
-            throw new ProductHasOpenOrdersException(id);
+            throw new ProductHasOpenOrdersException(product.getSku());
         }
         channelSync.removeProduct(id);
         productRepository.detachFromOrders(id);
