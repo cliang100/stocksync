@@ -157,19 +157,20 @@ The `dev` profile supplies a development JWT secret and points email at Mailpit.
 cd backend && ./mvnw test     # needs Docker for Testcontainers
 ```
 
-55 tests, most of them against a real PostgreSQL in Testcontainers:
+92 tests, most of them against a real PostgreSQL in Testcontainers:
 
-- **API:** auth, validation, error responses, ownership checks, idempotent replays, fulfill and cancel.
+- **API:** auth, validation, error responses, ownership checks, idempotent replays, fulfill and cancel, paging and per-status order counts, renaming and deleting products (refused while open orders hold stock; past orders keep their items).
 - **Accounts:** rate limits per IP and per account (shared between instances, counted even when the request fails), CORS, disposable domains, the verification flow (links work once, expire, and are replaced on resend; channels stay locked until verified), and demo accounts being deleted after a day.
 - **Concurrency:** 200 threads racing for 10 units, 50 identical orders at once, a fulfill and a cancel racing on the same order.
 - **Channel sync:** a change landing during a push is sent again, many changes collapse into one push, retries give up after six attempts, an unexpected error counts as a failed attempt without stopping the batch, parallel workers push each listing exactly once.
+- **Shopify:** contract tests run the client against a local fake server answering with recorded Shopify responses (the `inventorySetQuantities` request, exact-SKU variant lookup, token renewal, `429` and cost-based throttling, `userErrors`, a refused token, a dead connection). Webhook tests cover a valid signature, bad and missing signatures, a replayed delivery, unknown SKUs and an order that can't be filled. None of this needs a Shopify account; [docs/shopify.md](docs/shopify.md#trying-it-without-a-shopify-account) also shows how to send a signed webhook to a local backend by hand.
 - **Schema:** the database constraints themselves.
 
 ```bash
 cd frontend && npm test       # Vitest and React Testing Library
 ```
 
-The frontend tests cover relative-time formatting, the API client's error handling (an expired session, rate limits, validation errors, an unreachable server), the stock bar's reserved and available widths, and the place-order button staying disabled while an order is in flight.
+The frontend tests cover relative-time formatting, the API client's error handling (an expired session, rate limits, validation errors, an unreachable server), the stock bar's reserved and available widths, editing and deleting a product, paging through orders, and the place-order button staying disabled while an order is in flight.
 
 CI also runs the Postman collection against the built jar, lints, tests and builds the frontend, audits npm dependencies, and builds the Docker image. The [load test](loadtest/README.md) runs separately.
 

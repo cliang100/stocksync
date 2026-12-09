@@ -1,6 +1,7 @@
 # Progress: Shopify integration and missing features
 
-Branch `overnight/stocksync-shopify`, following `PLAN.md`.
+Branch `overnight/stocksync-shopify`, following `PLAN.md`. All eight steps are done; open questions
+for the owner are collected at the end.
 
 ## Environment
 
@@ -167,10 +168,41 @@ Questions for the owner:
 - The upsert runs in its own transaction (`REQUIRES_NEW`), so a hit still counts when the caller's
   transaction rolls back, as a failed login's might.
 - The table is `UNLOGGED`: no WAL write per request, and a database crash only resets the current
-  windows. Neon supports unlogged tables.
+  windows. I haven't checked how Neon treats unlogged tables across compute restarts; at worst
+  that resets the windows too.
 - Tests: `RateLimiterTests` now runs against Postgres: window reset and `Retry-After`, two limiter
   instances and a restart sharing one count, a rolled-back caller, 40 concurrent hits against a
   limit of 25 (exactly 25 allowed), and eviction.
+
+### 8. Wrap-up: done
+
+- README: features, the Shopify section, API and configuration tables, test counts and list,
+  limits, and project structure match the code. It explains how to test the Shopify path without
+  an account and links to `docs/shopify.md`.
+- I ran the built jar with the frontend and drove it in a headless browser: demo account, rename a
+  product, try to delete one with open orders (refused, with the reason shown in the drawer), page 2
+  of 25 orders with the right "14 open" count. That run is why the delete error now names the SKU
+  rather than the database id.
+
+## What's real now, and what's still simulated
+
+| Part | State |
+|---|---|
+| Shopify stock push | Real, for the account named by `SHOPIFY_OWNER_EMAIL` once the four variables are set. Untested against a live store (no account from here) |
+| Shopify orders | Real webhook with HMAC verification, same caveat |
+| Shopify for other accounts, Amazon, eBay | Simulated by `MockChannelClient` |
+| Product rename/delete, order paging and counts, shared rate limits | Real, tested |
+
+## Questions for the owner
+
+1. Run through `docs/shopify.md` with a development store; the client and webhook have only met
+   recorded responses. In particular, check the first webhook arrives (`webhookSubscriptionCreate`
+   with `uri`).
+2. Stores with several locations: the client uses the first one. Configurable?
+3. Deleting a product leaves its last quantity on Shopify. Push 0 first?
+4. Unmatched Shopify line items are only in a table and the log. Worth a UI?
+5. I replaced `SHOPIFY_ACCESS_TOKEN` with `SHOPIFY_CLIENT_ID` (step 3 explains why) and added
+   `SHOPIFY_OWNER_EMAIL` (step 1). Both differ from the plan.
 
 ## How to run
 
