@@ -86,7 +86,7 @@ One deployment connects to one Shopify store, owned by the account named in `SHO
 
 ### Accounts
 
-- **Rate limits.** 5 signups an hour and 10 logins a minute per IP address, and 120 changes (POST, PUT, PATCH, DELETE) a minute per signed-in account, so a script on a free demo account can't flood the database. Over that, the API answers `429` with `Retry-After`. Counts are fixed windows kept in memory.
+- **Rate limits.** 5 signups an hour and 10 logins a minute per IP address, and 120 changes (POST, PUT, PATCH, DELETE) a minute per signed-in account, so a script on a free demo account can't flood the database. Over that, the API answers `429` with `Retry-After`. Counts are fixed windows in Postgres, one upsert per hit, so they survive restarts and every instance shares them.
 - **Disposable emails.** Signup refuses addresses at about 40 common throwaway providers, and their subdomains.
 - **Email verification.** Signup emails a one-time link that lasts 24 hours. Only a SHA-256 hash of the token is stored, so a database leak doesn't expose working links. New accounts can sign in and look around right away, like Slack or GitHub, but connecting a sales channel returns `403` until the address is verified. Verification emails can be resent 3 times an hour, and each resend replaces the old link.
 - **Demo accounts** are created by the server (`POST /auth/demo`) and start out verified, since there's no inbox behind them. A job deletes each one, with everything in it, a day later.
@@ -160,7 +160,7 @@ cd backend && ./mvnw test     # needs Docker for Testcontainers
 55 tests, most of them against a real PostgreSQL in Testcontainers:
 
 - **API:** auth, validation, error responses, ownership checks, idempotent replays, fulfill and cancel.
-- **Accounts:** rate limits per IP and per account, CORS, disposable domains, the verification flow (links work once, expire, and are replaced on resend; channels stay locked until verified), and demo accounts being deleted after a day.
+- **Accounts:** rate limits per IP and per account (shared between instances, counted even when the request fails), CORS, disposable domains, the verification flow (links work once, expire, and are replaced on resend; channels stay locked until verified), and demo accounts being deleted after a day.
 - **Concurrency:** 200 threads racing for 10 units, 50 identical orders at once, a fulfill and a cancel racing on the same order.
 - **Channel sync:** a change landing during a push is sent again, many changes collapse into one push, retries give up after six attempts, an unexpected error counts as a failed attempt without stopping the batch, parallel workers push each listing exactly once.
 - **Schema:** the database constraints themselves.
@@ -190,7 +190,6 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 - One deployment connects to one Shopify store, for one account, and uses the store's first location. Supporting many sellers would need Shopify's OAuth install flow and a token per shop.
 - Each product has one stock count; there are no warehouses or locations.
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
-- Rate limit counts live in memory, so they reset on restart and aren't shared between instances. More than one instance would need them in Redis or Postgres.
 - The disposable-domain list is short and static. New throwaway providers appear daily, so it only stops casual use.
 - All buyers of one product queue on its inventory row. That's the price of the no-oversell guarantee. Orders for different products don't wait on each other.
 

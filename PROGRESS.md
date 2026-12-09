@@ -158,6 +158,20 @@ Questions for the owner:
   `Orders.test.tsx`.
 - README "Limits" no longer lists the 50-order dashboard.
 
+### 7. Shared rate limits: done
+
+- `common/RateLimiter` keeps its `check(key, limit, window)` signature, so its callers didn't
+  change. Each hit is one `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` on a new
+  `rate_limits` table (migration V9) that starts a new window once the old one has passed; hits on
+  one key queue on its row, so none are lost. A scheduled job deletes expired windows.
+- The upsert runs in its own transaction (`REQUIRES_NEW`), so a hit still counts when the caller's
+  transaction rolls back, as a failed login's might.
+- The table is `UNLOGGED`: no WAL write per request, and a database crash only resets the current
+  windows. Neon supports unlogged tables.
+- Tests: `RateLimiterTests` now runs against Postgres: window reset and `Retry-After`, two limiter
+  instances and a restart sharing one count, a rolled-back caller, 40 concurrent hits against a
+  limit of 25 (exactly 25 allowed), and eviction.
+
 ## How to run
 
 ```bash
