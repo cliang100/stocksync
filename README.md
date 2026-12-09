@@ -110,7 +110,8 @@ All endpoints except `/auth/*`, `/actuator/health` and the Shopify webhook need 
 | `PATCH` | `/products/{id}` | Change the name or SKU (409 if the SKU is taken; a new SKU is pushed to every channel) |
 | `DELETE` | `/products/{id}` | Delete a product with its stock and listings (409 while open orders hold some of it) |
 | `POST` | `/orders` | Place an order (see responses above) |
-| `GET` | `/orders?page=&size=` | List orders, newest first |
+| `GET` | `/orders?page=&size=` | List orders, newest first (up to 100 a page) |
+| `GET` | `/orders/counts` | How many orders are in each status |
 | `GET` | `/orders/{id}` | Get one order |
 | `POST` | `/orders/{id}/fulfill` | Ship a confirmed order |
 | `POST` | `/orders/{id}/cancel` | Cancel a confirmed order |
@@ -189,7 +190,6 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 - One deployment connects to one Shopify store, for one account, and uses the store's first location. Supporting many sellers would need Shopify's OAuth install flow and a token per shop.
 - Each product has one stock count; there are no warehouses or locations.
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
-- The dashboard loads the 50 newest orders, and its open-order counts come from those. Older orders are reachable through the API's `page` parameter.
 - Rate limit counts live in memory, so they reset on restart and aren't shared between instances. More than one instance would need them in Redis or Postgres.
 - The disposable-domain list is short and static. New throwaway providers appear daily, so it only stops casual use.
 - All buyers of one product queue on its inventory row. That's the price of the no-oversell guarantee. Orders for different products don't wait on each other.

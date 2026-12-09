@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { api, CHANNEL_NAMES, type Order } from './api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, CHANNEL_NAMES, ORDER_PAGE_SIZE, type Order } from './api'
 import type { Data } from './App'
 import Drawer from './Drawer'
 import { itemsText } from './format'
@@ -16,7 +16,28 @@ export default function Orders({ data, refresh }: Props) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState<number | null>(null)
   const [simulating, setSimulating] = useState(false)
-  const open = data.orders.filter(o => o.status === 'CONFIRMED').length
+  const [page, setPage] = useState(0)
+  const [older, setOlder] = useState<Order[] | null>(null)
+  const open = data.orderCounts.CONFIRMED
+  const total = Object.values(data.orderCounts).reduce((n, c) => n + c, 0)
+  const pages = Math.max(1, Math.ceil(total / ORDER_PAGE_SIZE))
+
+  // The first page comes with every poll; older pages are fetched here, again after each poll so their statuses stay current.
+  useEffect(() => {
+    if (page === 0) return
+    let current = true
+    api.orders(page)
+      .then(orders => current && setOlder(orders))
+      .catch(err => current && setError((err as Error).message))
+    return () => { current = false }
+  }, [page, data])
+
+  const orders = page === 0 ? data.orders : older
+
+  function goTo(next: number) {
+    setOlder(null)
+    setPage(next)
+  }
 
   async function act(action: (id: number) => Promise<Order>, id: number) {
     setPending(id)
@@ -44,46 +65,57 @@ export default function Orders({ data, refresh }: Props) {
         <SimulateOrder data={data} refresh={refresh} />
       </Drawer>
       {error && <p className="banner error" role="alert">{error}</p>}
-      {data.orders.length === 0 ? (
+      {total === 0 ? (
         <p className="empty muted">No orders yet. Simulate one the way a sales channel would send it.</p>
+      ) : orders === null ? (
+        <p className="muted">Loading…</p>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Channel</th>
-                <th>Items</th>
-                <th>Status</th>
-                <th>Placed</th>
-                <th><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.orders.map(o => (
-                <tr key={o.id}>
-                  <td className="mono">{o.externalOrderId}</td>
-                  <td><span className={`ch ch-${o.channel.toLowerCase()}`}>{CHANNEL_NAMES[o.channel.toUpperCase()] ?? o.channel}</span></td>
-                  <td>
-                    {o.items.length === 0
-                      ? <span className="muted">—</span>
-                      : itemsText(o.items, skuById)}
-                  </td>
-                  <td><span className={`status ${o.status.toLowerCase()}`}>{o.status[0] + o.status.slice(1).toLowerCase()}</span></td>
-                  <td className="muted">{placed.format(new Date(o.createdAt))}</td>
-                  <td className="actions">
-                    {o.status === 'CONFIRMED' && (
-                      <>
-                        <button className="small" disabled={pending === o.id} onClick={() => act(api.fulfill, o.id)}>Fulfill</button>
-                        <button className="small subtle" disabled={pending === o.id} onClick={() => act(api.cancel, o.id)}>Cancel</button>
-                      </>
-                    )}
-                  </td>
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Channel</th>
+                  <th>Items</th>
+                  <th>Status</th>
+                  <th>Placed</th>
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {orders.map(o => (
+                  <tr key={o.id}>
+                    <td className="mono">{o.externalOrderId}</td>
+                    <td><span className={`ch ch-${o.channel.toLowerCase()}`}>{CHANNEL_NAMES[o.channel.toUpperCase()] ?? o.channel}</span></td>
+                    <td>
+                      {o.items.length === 0
+                        ? <span className="muted">—</span>
+                        : itemsText(o.items, skuById)}
+                    </td>
+                    <td><span className={`status ${o.status.toLowerCase()}`}>{o.status[0] + o.status.slice(1).toLowerCase()}</span></td>
+                    <td className="muted">{placed.format(new Date(o.createdAt))}</td>
+                    <td className="actions">
+                      {o.status === 'CONFIRMED' && (
+                        <>
+                          <button className="small" disabled={pending === o.id} onClick={() => act(api.fulfill, o.id)}>Fulfill</button>
+                          <button className="small subtle" disabled={pending === o.id} onClick={() => act(api.cancel, o.id)}>Cancel</button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {pages > 1 && (
+            <nav className="pager" aria-label="Order pages">
+              <button className="small" disabled={page === 0} onClick={() => goTo(page - 1)}>Newer</button>
+              <span className="muted small">Page {page + 1} of {pages}</span>
+              <button className="small" disabled={page >= pages - 1} onClick={() => goTo(page + 1)}>Older</button>
+            </nav>
+          )}
+        </>
       )}
     </>
   )

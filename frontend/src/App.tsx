@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, CHANNEL_NAMES, setUnauthorizedHandler, token, type Account, type ChannelSummary, type Order, type Product } from './api'
+import { api, CHANNEL_NAMES, setUnauthorizedHandler, token, type Account, type ChannelSummary, type Order, type OrderStatus, type Product } from './api'
 import Login from './Login'
 import Products from './Products'
 import Orders from './Orders'
@@ -22,7 +22,9 @@ export interface Notice {
 export interface Data {
   account: Account
   products: Product[]
+  // The newest page, for the activity feed and the first page of the order list
   orders: Order[]
+  orderCounts: Record<OrderStatus, number>
   channels: ChannelSummary[]
 }
 
@@ -50,8 +52,9 @@ function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [account, products, orders, channels] = await Promise.all([api.account(), api.products(), api.orders(), api.channels()])
-      setData({ account, products, orders, channels })
+      const [account, products, orders, orderCounts, channels] = await Promise.all(
+        [api.account(), api.products(), api.orders(), api.orderCounts(), api.channels()])
+      setData({ account, products, orders, orderCounts, channels })
       const pushes = new Map(products.flatMap(p => p.listings.filter(l => l.syncedAt).map(l => [`${p.id}:${l.channel}`, l.syncedAt!])))
       if (lastPushes.current) {
         const text = describePushes(products, lastPushes.current)
@@ -97,7 +100,7 @@ function App() {
 
   if (!signedIn) return <Login notice={notice} onSignedIn={() => { setNotice(null); setSignedIn(true) }} />
 
-  const open = data?.orders.filter(o => o.status === 'CONFIRMED').length ?? 0
+  const open = data?.orderCounts.CONFIRMED ?? 0
   const connected = data?.channels.filter(c => c.connected) ?? []
   const failing = connected.reduce((n, c) => n + c.failed, 0)
   const tabs: { id: Tab; label: string; count: string | null; tone?: 'warn' | 'bad' }[] = [

@@ -25,6 +25,7 @@ export function data(overrides: Partial<Data> = {}): Data {
     account: { email: 'seller@example.com', verified: true },
     products: [],
     orders: [],
+    orderCounts: { CONFIRMED: 0, REJECTED: 0, FULFILLED: 0, CANCELLED: 0 },
     channels: [],
     ...overrides,
   }

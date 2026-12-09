@@ -97,7 +97,7 @@ export default function Products({ data, refresh }: Props) {
 function Totals({ data }: { data: Data }) {
   const units = data.products.reduce((n, p) => n + p.available, 0)
   const held = data.products.reduce((n, p) => n + p.reserved, 0)
-  const open = data.orders.filter(o => o.status === 'CONFIRMED').length
+  const open = data.orderCounts.CONFIRMED
   const low = data.products.filter(p => p.available < LOW_STOCK)
   const connected = data.channels.filter(c => c.connected)
   const inSync = connected.filter(c => c.pending === 0 && c.failed === 0).length

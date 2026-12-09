@@ -24,3 +24,25 @@ it('disables Place order while the order is being sent, so a double click places
   expect(refresh).toHaveBeenCalledOnce()
   expect(screen.getByText(/confirmed, stock reserved/)).toBeTruthy()
 })
+
+it('pages through older orders with the API page parameter', async () => {
+  const fetch = vi.fn(async (url: string) => new Response(JSON.stringify(
+    url.includes('page=1') ? [order({ id: 30, externalOrderId: 'OLD-30' })] : []), { status: 200 }))
+  vi.stubGlobal('fetch', fetch)
+  render(<Orders data={data({
+    orders: [order({ id: 50, externalOrderId: 'NEW-50' })],
+    orderCounts: { CONFIRMED: 3, REJECTED: 0, FULFILLED: 20, CANCELLED: 2 },
+  })} refresh={async () => {}} />)
+
+  expect(screen.getByText('Page 1 of 2')).toBeTruthy()
+  expect(screen.getByText('3 waiting to be fulfilled.', { exact: false })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Older' }))
+
+  expect(await screen.findByText('OLD-30')).toBeTruthy()
+  expect(fetch).toHaveBeenCalledWith('/api/orders?page=1&size=20', expect.anything())
+  expect(screen.getByText('Page 2 of 2')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Older' }) as HTMLButtonElement).disabled).toBe(true)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Newer' }))
+  expect(screen.getByText('NEW-50')).toBeTruthy()
+})

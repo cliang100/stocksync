@@ -143,6 +143,21 @@ Questions for the owner:
 - Deleting a product leaves its last pushed quantity on the real Shopify store. Should a delete push
   0 first, or is that the seller's business on Shopify?
 
+### 6. Order pagination and real counts: done
+
+- `GET /orders/counts` returns every status with its count (zeros included) from one `GROUP BY`
+  over the owner's orders.
+- The dashboard's open-order numbers (sidebar, products page, orders page) come from it instead of
+  counting the newest 50 orders.
+- The orders page shows 20 a page with Newer/Older buttons and "Page n of m"; the page count comes
+  from the sum of the counts. The first page arrives with the regular 3-second poll; an older page
+  is fetched with `?page=` and fetched again after each poll so its statuses stay current. The
+  activity feed uses the newest 20.
+- Tests: `ordersArePagedNewestFirst` and `orderCountsCoverEveryOrderAndOnlyTheOwnersOrders` (55
+  confirmed orders, so more than the old 50) in `ApiIntegrationTests`; a paging test in
+  `Orders.test.tsx`.
+- README "Limits" no longer lists the 50-order dashboard.
+
 ## How to run
 
 ```bash
