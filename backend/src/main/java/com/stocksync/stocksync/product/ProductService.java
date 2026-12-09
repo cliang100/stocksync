@@ -87,6 +87,43 @@ public class ProductService {
                 listingsByProduct(List.of(id)).getOrDefault(id, List.of()));
     }
 
+    /** A new SKU is pushed to every channel, since the listing there is found by SKU. */
+    @Transactional
+    public ProductResponse updateProduct(Long id, Long ownerId, ProductUpdateRequest request) {
+        Product product = productRepository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new ProductNotFoundException(id));
+        boolean skuChanged = request.sku() != null && !request.sku().equals(product.getSku());
+        if (request.name() != null) {
+            product.setName(request.name());
+        }
+        if (skuChanged) {
+            product.setSku(request.sku());
+        }
+        try {
+            productRepository.saveAndFlush(product);
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateSkuException(request.sku());
+        }
+        if (skuChanged) {
+            channelSync.markDirty(List.of(id));
+        }
+        return toResponse(product, inventoryRepository.findById(id).orElse(null),
+                listingsByProduct(List.of(id)).getOrDefault(id, List.of()));
+    }
+
+    /** Removes the product with its stock and listings, unless open orders still hold some of it. */
+    @Transactional
+    public void deleteProduct(Long id, Long ownerId) {
+        Product product = productRepository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> new ProductNotFoundException(id));
+        if (inventoryRepository.deleteIfUnreserved(id) == 0) {
+            throw new ProductHasOpenOrdersException(product.getSku());
+        }
+        channelSync.removeProduct(id);
+        productRepository.detachFromOrders(id);
+        productRepository.deleteById(id);
+    }
+
     private Map<Long, List<ProductResponse.ListingStatus>> listingsByProduct(List<Long> productIds) {
         return channelSync.listings(productIds).stream()
                 .collect(Collectors.groupingBy(

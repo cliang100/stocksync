@@ -1,5 +1,6 @@
 package com.stocksync.stocksync.order;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,6 +20,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query(value = "UPDATE orders SET status = :to, updated_at = NOW() "
             + "WHERE id = :id AND owner_id = :ownerId AND status = 'CONFIRMED'", nativeQuery = true)
     int finishConfirmed(@Param("id") Long id, @Param("ownerId") Long ownerId, @Param("to") String to);
+
+    interface StatusCount {
+        OrderStatus getStatus();
+
+        long getCount();
+    }
+
+    @Query("SELECT o.status AS status, COUNT(o) AS count FROM Order o WHERE o.ownerId = :ownerId GROUP BY o.status")
+    List<StatusCount> countByStatus(@Param("ownerId") Long ownerId);
 
     @Query("SELECT o FROM Order o WHERE o.ownerId = :ownerId ORDER BY o.createdAt DESC, o.id DESC")
     Page<Order> findAllByOwnerIdOrderByCreatedAtDesc(@Param("ownerId") Long ownerId, Pageable pageable);

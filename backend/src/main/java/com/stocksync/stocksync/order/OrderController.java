@@ -1,5 +1,6 @@
 package com.stocksync.stocksync.order;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -68,6 +69,17 @@ public class OrderController {
         return toResponses(orderRepository.findAllByOwnerIdOrderByCreatedAtDesc(ownerId(jwt), pageable).getContent());
     }
 
+    /** How many orders are in each status, every status included, so the dashboard isn't limited to one page. */
+    @GetMapping("/counts")
+    public Map<OrderStatus, Long> countOrders(@AuthenticationPrincipal Jwt jwt) {
+        Map<OrderStatus, Long> counts = new EnumMap<>(OrderStatus.class);
+        for (OrderStatus status : OrderStatus.values()) {
+            counts.put(status, 0L);
+        }
+        orderRepository.countByStatus(ownerId(jwt)).forEach(c -> counts.put(c.getStatus(), c.getCount()));
+        return counts;
+    }
+
     @GetMapping("/{id}")
     public OrderResponse getOrder(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         return toResponses(List.of(orderService.getOrder(id, ownerId(jwt)))).get(0);
@@ -97,7 +109,8 @@ public class OrderController {
                 .collect(Collectors.groupingBy(
                         item -> item.getOrder().getId(),
                         Collectors.mapping(
-                                item -> new OrderItemResponse(item.getId(), item.getProduct().getId(), item.getQuantity()),
+                                item -> new OrderItemResponse(item.getId(),
+                                        item.getProduct() == null ? null : item.getProduct().getId(), item.getQuantity()),
                                 Collectors.toList())));
 
         return orders.stream()

@@ -1,6 +1,7 @@
 // In development Vite proxies /api to the backend; deployed builds call the backend's URL directly.
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 const TOKEN_KEY = 'stocksync_token'
+export const ORDER_PAGE_SIZE = 20
 
 export type Channel = 'SHOPIFY' | 'AMAZON' | 'EBAY'
 
@@ -25,14 +26,17 @@ export interface Product {
   listings: Listing[]
 }
 
+export type OrderStatus = 'CONFIRMED' | 'REJECTED' | 'FULFILLED' | 'CANCELLED'
+
 export interface Order {
   id: number
   channel: string
   externalOrderId: string
-  status: 'CONFIRMED' | 'REJECTED' | 'FULFILLED' | 'CANCELLED'
+  status: OrderStatus
   createdAt: string
   updatedAt: string | null
-  items: { id: number; productId: number; quantity: number }[]
+  // productId is null once the product has been deleted
+  items: { id: number; productId: number | null; quantity: number }[]
 }
 
 export interface Account {
@@ -107,8 +111,11 @@ export const api = {
   products: () => request<Product[]>('GET', '/products'),
   createProduct: (sku: string, name: string, onHand: number) => request<Product>('POST', '/products', { sku, name, onHand }),
   setStock: (id: number, onHand: number) => request<Product>('PUT', `/products/${id}/stock`, { onHand }),
+  updateProduct: (id: number, sku: string, name: string) => request<Product>('PATCH', `/products/${id}`, { sku, name }),
+  deleteProduct: (id: number) => request<void>('DELETE', `/products/${id}`),
 
-  orders: () => request<Order[]>('GET', '/orders?size=50'),
+  orders: (page = 0) => request<Order[]>('GET', `/orders?page=${page}&size=${ORDER_PAGE_SIZE}`),
+  orderCounts: () => request<Record<OrderStatus, number>>('GET', '/orders/counts'),
   placeOrder: (channel: string, externalOrderId: string, items: { productId: number; quantity: number }[]) =>
     request<Order>('POST', '/orders', { channel, externalOrderId, items }),
   fulfill: (id: number) => request<Order>('POST', `/orders/${id}/fulfill`),

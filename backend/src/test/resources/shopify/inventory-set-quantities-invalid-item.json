@@ -1,0 +1,20 @@
+{
+  "data": {
+    "inventorySetQuantities": {
+      "userErrors": [
+        {
+          "code": "INVALID_INVENTORY_ITEM",
+          "field": ["input", "quantities", "0", "inventoryItemId"],
+          "message": "The specified inventory item could not be found."
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 10,
+      "actualQueryCost": 10,
+      "throttleStatus": { "maximumAvailable": 2000.0, "currentlyAvailable": 1990, "restoreRate": 100.0 }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 package com.stocksync.stocksync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import tools.jackson.databind.ObjectMapper;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -453,6 +455,50 @@ class ApiIntegrationTests {
                 .andReturn().getResponse().getContentAsString(), OrderResponse[].class);
         assertThat(orders).extracting(OrderResponse::externalOrderId).containsExactly("EXT-LIST-2", "EXT-LIST-1");
         assertThat(orders[0].items()).singleElement().extracting(OrderItemResponse::quantity).isEqualTo(2);
+    }
+
+    @Test
+    void ordersArePagedNewestFirst() throws Exception {
+        String token = signUpAndLogin("alice-pages@example.com", "password123");
+        Long productId = createProduct(token, "SKU-PAGES", "Widget", 10);
+        for (int i = 1; i <= 5; i++) {
+            placeOrder(token, "EXT-PAGES-" + i, List.of(new OrderItemRequest(productId, 1)), 201);
+        }
+
+        mockMvc.perform(get("/orders?page=1&size=2").headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].externalOrderId").value(contains("EXT-PAGES-3", "EXT-PAGES-2")));
+        mockMvc.perform(get("/orders?page=2&size=2").headers(authHeaders(token)))
+                .andExpect(jsonPath("$[*].externalOrderId").value(contains("EXT-PAGES-1")));
+    }
+
+    @Test
+    void orderCountsCoverEveryOrderAndOnlyTheOwnersOrders() throws Exception {
+        String token = signUpAndLogin("alice-counts@example.com", "password123");
+        Long productId = createProduct(token, "SKU-COUNTS", "Widget", 60);
+        for (int i = 1; i <= 55; i++) {
+            placeOrder(token, "EXT-COUNTS-" + i, List.of(new OrderItemRequest(productId, 1)), 201);
+        }
+        placeOrder(token, "EXT-COUNTS-BIG", List.of(new OrderItemRequest(productId, 50)), 409);
+        mockMvc.perform(post("/orders/" + newestConfirmedOrderId(token) + "/fulfill").headers(authHeaders(token)))
+                .andExpect(status().isOk());
+
+        String other = signUpAndLogin("mallory-counts@example.com", "password123");
+        Long otherProduct = createProduct(other, "SKU-COUNTS", "Widget", 5);
+        placeOrder(other, "EXT-COUNTS-1", List.of(new OrderItemRequest(otherProduct, 1)), 201);
+
+        mockMvc.perform(get("/orders/counts").headers(authHeaders(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.CONFIRMED").value(54))
+                .andExpect(jsonPath("$.FULFILLED").value(1))
+                .andExpect(jsonPath("$.REJECTED").value(1))
+                .andExpect(jsonPath("$.CANCELLED").value(0));
+    }
+
+    private long newestConfirmedOrderId(String token) throws Exception {
+        OrderResponse[] orders = objectMapper.readValue(mockMvc.perform(get("/orders?size=5").headers(authHeaders(token)))
+                .andReturn().getResponse().getContentAsString(), OrderResponse[].class);
+        return Arrays.stream(orders).filter(o -> o.status().equals("CONFIRMED")).findFirst().orElseThrow().id();
     }
 
     @Test

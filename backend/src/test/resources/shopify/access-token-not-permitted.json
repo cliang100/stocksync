@@ -1,0 +1,4 @@
+{
+  "error": "shop_not_permitted",
+  "error_description": "Client credentials cannot be performed on this shop."
+}

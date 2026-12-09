@@ -1,6 +1,6 @@
 import { CHANNEL_NAMES } from './api'
 import type { Data } from './App'
-import { ago } from './format'
+import { ago, itemsText } from './format'
 
 type Kind = 'synced' | 'reserved' | 'rejected' | 'shipped' | 'cancelled'
 
@@ -29,7 +29,7 @@ export default function Activity({ data }: { data: Data }) {
     }
   }
   for (const o of data.orders) {
-    const items = o.items.map(i => `${i.quantity} × ${skuById.get(i.productId) ?? `#${i.productId}`}`).join(', ')
+    const items = itemsText(o.items, skuById)
     events.push(o.status === 'REJECTED'
       ? { at: o.createdAt, kind: 'rejected', text: `${o.externalOrderId} rejected: not enough stock` }
       : { at: o.createdAt, kind: 'reserved', text: `${o.externalOrderId} reserved ${items}` })
