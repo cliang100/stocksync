@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,13 +26,15 @@ class ShopifyChannelClientTests {
 
     private final ObjectMapper json = JsonMapper.builder().build();
     private final List<Duration> sleeps = new ArrayList<>();
+    private Instant now = Instant.parse("2026-12-01T00:00:00Z");
     private FakeShopify shopify;
     private ShopifyChannelClient client;
 
     @BeforeEach
     void setUp() throws IOException {
         shopify = new FakeShopify();
-        client = new ShopifyChannelClient(HttpClient.newHttpClient(), shopify.endpoint(), "shpat_test", json, sleeps::add);
+        client = new ShopifyChannelClient(HttpClient.newHttpClient(), shopify.shopUrl(), "2026-10",
+                "client-id", "client-secret", json, () -> now, sleeps::add);
     }
 
     @AfterEach
@@ -56,7 +59,7 @@ class ShopifyChannelClientTests {
         assertThat(shopify.requests()).hasSize(3)
                 .allSatisfy(request -> {
                     assertThat(request.path()).isEqualTo("/admin/api/2026-10/graphql.json");
-                    assertThat(request.accessToken()).isEqualTo("shpat_test");
+                    assertThat(request.accessToken()).isEqualTo("test-access-token");
                 });
         assertThat(variables(1).path("query").asString()).isEqualTo("sku:\"MUG-RED\"");
         assertThat(query(2)).contains("inventorySetQuantities(input: $input) @idempotent(key: $idempotencyKey)");
@@ -73,6 +76,47 @@ class ShopifyChannelClientTests {
         assertThat(change.has("changeFromQuantity")).isTrue();
         assertThat(change.path("changeFromQuantity").isNull()).isTrue();
         assertThat(variables(2).path("idempotencyKey").asString()).isNotBlank();
+        assertThat(shopify.tokenRequests()).singleElement().extracting(FakeShopify.Request::body)
+                .isEqualTo("grant_type=client_credentials&client_id=client-id&client_secret=client-secret");
+    }
+
+    @Test
+    void asksForANewTokenShortlyBeforeTheOldOneExpires() {
+        shopify.respond("locations.json").respond("product-variants.json")
+                .respond("inventory-set-quantities.json").respond("inventory-set-quantities.json")
+                .respond("inventory-set-quantities.json");
+
+        client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 5, 1);
+        now = now.plus(Duration.ofHours(23));
+        client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 4, 2);
+        assertThat(shopify.tokenRequests()).hasSize(1);
+
+        now = now.plus(Duration.ofMinutes(56));
+        client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 3, 3);
+        assertThat(shopify.tokenRequests()).hasSize(2);
+    }
+
+    @Test
+    void aRefusedTokenIsDroppedAndReplacedOnTheNextPush() {
+        shopify.respond(401, Map.of(), "invalid-token.json")
+                .respond("locations.json").respond("product-variants.json").respond("inventory-set-quantities.json");
+
+        assertThatThrownBy(() -> client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 3, 1))
+                .isInstanceOf(ChannelPushException.class)
+                .hasMessage("Shopify rejected the access token (HTTP 401)");
+        client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 3, 1);
+
+        assertThat(shopify.tokenRequests()).hasSize(2);
+    }
+
+    @Test
+    void refusedAppCredentialsAreAFailedPush() {
+        shopify.respondToTokenRequest(400, "access-token-not-permitted.json");
+
+        assertThatThrownBy(() -> client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 3, 1))
+                .isInstanceOf(ChannelPushException.class)
+                .hasMessage("Shopify refused the app credentials (HTTP 400, shop_not_permitted)");
+        assertThat(shopify.requests()).isEmpty();
     }
 
     @Test
@@ -156,15 +200,6 @@ class ShopifyChannelClientTests {
         assertThatThrownBy(() -> client.pushStock(1, Channel.SHOPIFY, "NOPE-1", 3, 1))
                 .isInstanceOf(ChannelPushException.class)
                 .hasMessage("No Shopify variant has SKU NOPE-1");
-    }
-
-    @Test
-    void aRejectedTokenIsAFailedPush() {
-        shopify.respond(401, Map.of(), "invalid-token.json");
-
-        assertThatThrownBy(() -> client.pushStock(1, Channel.SHOPIFY, "MUG-RED", 3, 1))
-                .isInstanceOf(ChannelPushException.class)
-                .hasMessage("Shopify rejected the access token (HTTP 401)");
     }
 
     @Test

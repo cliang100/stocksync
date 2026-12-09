@@ -30,7 +30,7 @@ import com.stocksync.stocksync.product.ProductService;
 @Testcontainers
 @SpringBootTest(properties = {
         "stocksync.shopify.shop=test-store.myshopify.com",
-        "stocksync.shopify.access-token=shpat_test",
+        "stocksync.shopify.client-id=test-client-id",
         "stocksync.shopify.api-secret=" + ShopifyWebhookTests.SECRET,
         "stocksync.shopify.owner-email=shop-owner@example.com"
 })

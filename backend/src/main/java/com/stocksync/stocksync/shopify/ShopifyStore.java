@@ -32,7 +32,7 @@ public class ShopifyStore {
     private volatile Long ownerId;
 
     public ShopifyStore(@Value("${stocksync.shopify.shop}") String shop,
-                        @Value("${stocksync.shopify.access-token}") String accessToken,
+                        @Value("${stocksync.shopify.client-id}") String clientId,
                         @Value("${stocksync.shopify.api-secret}") String apiSecret,
                         @Value("${stocksync.shopify.owner-email}") String ownerEmail,
                         @Value("${stocksync.shopify.api-version}") String apiVersion,
@@ -43,7 +43,7 @@ public class ShopifyStore {
         this.ownerEmail = ownerEmail.trim().toLowerCase(Locale.ROOT);
         Map<String, String> settings = new LinkedHashMap<>();
         settings.put("SHOPIFY_SHOP", shop);
-        settings.put("SHOPIFY_ACCESS_TOKEN", accessToken);
+        settings.put("SHOPIFY_CLIENT_ID", clientId);
         settings.put("SHOPIFY_API_SECRET", apiSecret);
         settings.put("SHOPIFY_OWNER_EMAIL", ownerEmail);
         List<String> missing = settings.entrySet().stream()
@@ -57,11 +57,11 @@ public class ShopifyStore {
         if (!missing.isEmpty()) {
             throw new IllegalStateException("Shopify is partly configured; also set " + String.join(", ", missing));
         }
-        // The access token is sent to this host, so it must be a Shopify store and nothing else.
+        // The app credentials are sent to this host, so it must be a Shopify store and nothing else.
         if (!SHOP_DOMAIN.matcher(shop).matches()) {
             throw new IllegalStateException("SHOPIFY_SHOP must look like your-store.myshopify.com");
         }
-        client = new ShopifyChannelClient(shop, apiVersion, accessToken, json);
+        client = new ShopifyChannelClient(shop, apiVersion, clientId, apiSecret, json);
     }
 
     public boolean isConfigured() {

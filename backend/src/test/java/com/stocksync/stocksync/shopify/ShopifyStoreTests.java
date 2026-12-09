@@ -25,8 +25,8 @@ class ShopifyStoreTests {
 
     private final UserRepository users = mock(UserRepository.class);
 
-    private ShopifyStore store(String shop, String token, String secret, String ownerEmail) {
-        return new ShopifyStore(shop, token, secret, ownerEmail, "2026-10", JsonMapper.builder().build(), users);
+    private ShopifyStore store(String shop, String clientId, String secret, String ownerEmail) {
+        return new ShopifyStore(shop, clientId, secret, ownerEmail, "2026-10", JsonMapper.builder().build(), users);
     }
 
     @Test
@@ -40,21 +40,21 @@ class ShopifyStoreTests {
 
     @Test
     void partialCredentialsStopTheAppFromStarting() {
-        assertThatThrownBy(() -> store("demo.myshopify.com", "shpat_x", "", ""))
+        assertThatThrownBy(() -> store("demo.myshopify.com", "client-id", "", ""))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Shopify is partly configured; also set SHOPIFY_API_SECRET, SHOPIFY_OWNER_EMAIL");
     }
 
     @Test
     void theTokenIsOnlySentToAShopifyDomain() {
-        assertThatThrownBy(() -> store("evil.example.com", "shpat_x", "secret", "me@example.com"))
+        assertThatThrownBy(() -> store("evil.example.com", "client-id", "secret", "me@example.com"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("myshopify.com");
     }
 
     @Test
     void findsTheOwnerByEmailOnceTheyHaveSignedUp() {
-        ShopifyStore store = store("demo.myshopify.com", "shpat_x", "secret", " Me@Example.com ");
+        ShopifyStore store = store("demo.myshopify.com", "client-id", "secret", " Me@Example.com ");
         when(users.findByEmail("me@example.com")).thenReturn(Optional.empty());
         assertThat(store.isOwnedBy(7)).isFalse();
 

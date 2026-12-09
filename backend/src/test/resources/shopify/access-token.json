@@ -1,0 +1,5 @@
+{
+  "access_token": "test-access-token",
+  "scope": "read_inventory,write_inventory,read_locations,read_orders",
+  "expires_in": 86399
+}

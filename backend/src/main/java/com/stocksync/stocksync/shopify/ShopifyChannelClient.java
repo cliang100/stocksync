@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,23 +53,25 @@ public class ShopifyChannelClient implements ChannelClient {
 
     private final HttpClient http;
     private final URI endpoint;
-    private final String accessToken;
+    private final ShopifyAccessToken accessToken;
     private final ObjectMapper json;
     private final Sleeper sleeper;
 
     private final Map<String, String> inventoryItemIds = new ConcurrentHashMap<>();
     private volatile String locationId;
 
-    public ShopifyChannelClient(String shopDomain, String apiVersion, String accessToken, ObjectMapper json) {
+    public ShopifyChannelClient(String shopDomain, String apiVersion, String clientId, String clientSecret,
+                                ObjectMapper json) {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-                URI.create("https://" + shopDomain + "/admin/api/" + apiVersion + "/graphql.json"),
-                accessToken, json, Thread::sleep);
+                URI.create("https://" + shopDomain), apiVersion, clientId, clientSecret, json,
+                InstantSource.system(), Thread::sleep);
     }
 
-    ShopifyChannelClient(HttpClient http, URI endpoint, String accessToken, ObjectMapper json, Sleeper sleeper) {
+    ShopifyChannelClient(HttpClient http, URI shopUrl, String apiVersion, String clientId, String clientSecret,
+                         ObjectMapper json, InstantSource clock, Sleeper sleeper) {
         this.http = http;
-        this.endpoint = endpoint;
-        this.accessToken = accessToken;
+        this.endpoint = shopUrl.resolve("/admin/api/" + apiVersion + "/graphql.json");
+        this.accessToken = new ShopifyAccessToken(http, shopUrl, clientId, clientSecret, json, clock);
         this.json = json;
         this.sleeper = sleeper;
     }
@@ -143,14 +146,14 @@ public class ShopifyChannelClient implements ChannelClient {
     /** Sends one GraphQL request and returns its data, waiting out throttling a couple of times. */
     private JsonNode execute(String query, ObjectNode variables) {
         String body = json.createObjectNode().put("query", query).<ObjectNode>set("variables", variables).toString();
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(Duration.ofSeconds(15))
-                .header("Content-Type", "application/json")
-                .header("X-Shopify-Access-Token", accessToken)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
 
         for (int attempt = 0; ; attempt++) {
+            HttpRequest request = HttpRequest.newBuilder(endpoint)
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json")
+                    .header("X-Shopify-Access-Token", accessToken.get())
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
             HttpResponse<String> response = send(request);
             Duration wait;
             if (response.statusCode() == 429) {
@@ -195,8 +198,12 @@ public class ShopifyChannelClient implements ChannelClient {
 
     private JsonNode parse(HttpResponse<String> response) {
         int status = response.statusCode();
-        if (status == 401 || status == 403) {
-            throw new ChannelPushException("Shopify rejected the access token (HTTP " + status + ")");
+        if (status == 401) {
+            accessToken.invalidate();
+            throw new ChannelPushException("Shopify rejected the access token (HTTP 401)");
+        }
+        if (status == 403) {
+            throw new ChannelPushException("The Shopify app lacks a required scope (HTTP 403)");
         }
         if (status < 200 || status >= 300) {
             throw new ChannelPushException("Shopify returned HTTP " + status);
