@@ -1,4 +1,4 @@
-package com.stocksync.stocksync.sync;
+package com.stocksync.stocksync.shopify;
 
 import java.util.LinkedHashMap;
 import java.util.List;

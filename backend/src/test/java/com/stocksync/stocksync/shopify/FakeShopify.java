@@ -1,4 +1,4 @@
-package com.stocksync.stocksync.sync;
+package com.stocksync.stocksync.shopify;
 
 import java.io.IOException;
 import java.io.InputStream;

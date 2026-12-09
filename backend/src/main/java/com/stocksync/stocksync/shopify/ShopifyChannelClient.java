@@ -1,4 +1,4 @@
-package com.stocksync.stocksync.sync;
+package com.stocksync.stocksync.shopify;
 
 import java.io.IOException;
 import java.net.URI;
@@ -9,6 +9,11 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+
+import com.stocksync.stocksync.sync.Channel;
+import com.stocksync.stocksync.sync.ChannelClient;
+import com.stocksync.stocksync.sync.ChannelPushException;
+import com.stocksync.stocksync.sync.SyncWorker;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;

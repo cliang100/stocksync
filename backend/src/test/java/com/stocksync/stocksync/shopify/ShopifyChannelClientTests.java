@@ -1,4 +1,4 @@
-package com.stocksync.stocksync.sync;
+package com.stocksync.stocksync.shopify;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,6 +9,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
+import com.stocksync.stocksync.sync.Channel;
+import com.stocksync.stocksync.sync.ChannelPushException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

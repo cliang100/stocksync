@@ -1,5 +1,6 @@
 package com.stocksync.stocksync.product;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,4 +13,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     boolean existsByIdAndOwnerId(Long id, Long ownerId);
 
     List<Product> findByOwnerIdOrderById(Long ownerId);
+
+    List<Product> findByOwnerIdAndSkuIn(Long ownerId, Collection<String> skus);
 }

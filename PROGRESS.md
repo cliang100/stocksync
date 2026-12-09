@@ -52,6 +52,29 @@ Questions for the owner:
 - Stores with several locations: the client uses the first one Shopify returns. Should it be
   configurable?
 
+### 2. Shopify order webhook: done
+
+- `POST /webhooks/shopify/orders-create` (`shopify/ShopifyWebhookController`) takes the body as raw
+  bytes and checks `X-Shopify-Hmac-Sha256` (HMAC-SHA256 with `SHOPIFY_API_SECRET`, base64, compared
+  with `MessageDigest.isEqual`) before parsing anything. A missing, malformed or wrong signature is a
+  401. The route is open in `SecurityConfig` because Shopify signs instead of sending a JWT.
+- `shopify/ShopifyOrderImporter` maps line items to the owner's products by SKU (summing repeated
+  SKUs) and calls the existing `OrderService.placeOrder` with channel `SHOPIFY` and Shopify's order
+  id as `externalOrderId`, so a retried delivery returns the original order.
+- Unknown SKUs are skipped and stored in a new `unmatched_order_items` table (migration V8, unique
+  per order and SKU so retries add nothing). Demo cleanup deletes them with the account.
+- Tests: `ShopifyWebhookTests` (6): valid signature, bad/missing/garbled signature (401, nothing
+  reserved), replay (one order, reserved once), unknown SKU, no known SKU, out of stock.
+
+Decisions:
+
+- **Every processed delivery answers 200**, including orders rejected for lack of stock or with no
+  known SKU. Shopify retries any non-2xx for days, and a retry can't change the outcome. The body
+  says what happened (`status`: `CONFIRMED`, `REJECTED` or `SKIPPED`, plus `skippedSkus`).
+- **503 when the owner hasn't signed up yet**, so Shopify's retries deliver the order once they do.
+  404 when no store is configured.
+- Unmatched items aren't shown in the UI yet; they're in the table and the log.
+
 ## How to run
 
 ```bash

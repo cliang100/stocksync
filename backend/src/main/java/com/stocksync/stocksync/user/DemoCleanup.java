@@ -54,6 +54,7 @@ public class DemoCleanup {
             jdbc.update("DELETE FROM inventory WHERE product_id IN (SELECT id FROM products WHERE owner_id IN (:ids))", owners);
             jdbc.update("DELETE FROM products WHERE owner_id IN (:ids)", owners);
             jdbc.update("DELETE FROM channel_connections WHERE owner_id IN (:ids)", owners);
+            jdbc.update("DELETE FROM unmatched_order_items WHERE owner_id IN (:ids)", owners);
             return jdbc.update("DELETE FROM users WHERE id IN (:ids)", owners);
         });
     }

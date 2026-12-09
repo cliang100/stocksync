@@ -1,4 +1,4 @@
-package com.stocksync.stocksync.sync;
+package com.stocksync.stocksync.shopify;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,6 +13,9 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import com.stocksync.stocksync.sync.Channel;
+import com.stocksync.stocksync.sync.ChannelClientRouter;
+import com.stocksync.stocksync.sync.MockChannelClient;
 import com.stocksync.stocksync.user.User;
 import com.stocksync.stocksync.user.UserRepository;
 

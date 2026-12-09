@@ -1,5 +1,7 @@
 package com.stocksync.stocksync.sync;
 
+import com.stocksync.stocksync.shopify.ShopifyStore;
+
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
