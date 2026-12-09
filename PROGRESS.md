@@ -75,6 +75,32 @@ Decisions:
   404 when no store is configured.
 - Unmatched items aren't shown in the UI yet; they're in the table and the log.
 
+### 3. Shopify setup docs: done
+
+- `docs/shopify.md`: developer account and development store, the app with the four scopes, the
+  protected-customer-data request `read_orders` needs, environment variables, a `curl` to check the
+  credentials, the webhook subscription (Render URL or a `cloudflared` tunnel), and how to try the
+  whole path without a Shopify account (contract tests, or a hand-signed webhook with `openssl`).
+- README: features, diagram, a Shopify section, API and configuration tables, limits and project
+  structure now say Shopify is real and Amazon/eBay are simulated. `render.yaml` lists the Shopify
+  variables; the Channels page text says which channels are simulated.
+
+Decision, a change from the plan:
+
+- **`SHOPIFY_CLIENT_ID` instead of `SHOPIFY_ACCESS_TOKEN`.** Shopify stopped allowing new custom
+  apps in the store admin on 2026-01-01. New apps are made in the Dev Dashboard, and their Admin API
+  tokens come from the client credentials grant and last 24 hours, so a token pasted into an
+  environment variable would stop working the next day. `shopify/ShopifyAccessToken` asks for a
+  token with the client ID and secret, renews it 5 minutes before expiry, and drops it when Shopify
+  answers 401. The client secret (`SHOPIFY_API_SECRET`) also verifies webhook signatures. Tested in
+  `ShopifyChannelClientTests` (renewal, refused token, refused credentials).
+
+Questions for the owner:
+
+- The webhook subscription in the docs uses the GraphQL `webhookSubscriptionCreate` mutation with
+  the `uri` field, or the CLI's `shopify.app.toml`. I couldn't run either against a real store, so
+  check the first delivery shows up.
+
 ## How to run
 
 ```bash

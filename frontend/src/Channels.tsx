@@ -32,8 +32,8 @@ export default function Channels({ data, refresh }: Props) {
           <h1>Channels</h1>
           <p className="muted">
             Connected channels get every product's available stock. When stock changes, a background worker pushes the
-            new number and retries with backoff if the channel fails. These channels are simulated and fail 10% of pushes
-            on purpose.
+            new number and retries with backoff if the channel fails. Amazon and eBay are simulated and fail 10% of pushes
+            on purpose. Shopify is simulated the same way, except for the account that owns the server's connected store.
           </p>
         </div>
       </header>

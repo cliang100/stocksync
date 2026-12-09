@@ -9,7 +9,8 @@ Inventory and order hub for sellers who list the same products on several sales 
 - **No overselling.** An order reserves stock for all of its items in one transaction, or none of them. Tested with 200 concurrent buyers racing for 500 units ([load test](loadtest/README.md)).
 - **Idempotent orders.** Channels retry webhooks. Sending the same `(channel, externalOrderId)` again returns the original order instead of reserving twice.
 - **Order lifecycle.** Confirmed orders can be fulfilled (the units leave on-hand stock) or cancelled (the reservation is released).
-- **Channel sync.** Connect Shopify, Amazon or eBay (simulated), and a background worker keeps each one showing the right available quantity, with retries and backoff when a channel fails.
+- **Channel sync.** Connect Shopify, Amazon or eBay, and a background worker keeps each one showing the right available quantity, with retries and backoff when a channel fails. Shopify is a real integration through the Admin GraphQL API ([setup](docs/shopify.md)); Amazon and eBay are simulated.
+- **Shopify orders.** A signed `orders/create` webhook places the order through the same idempotent path, so Shopify's retries never reserve twice.
 - **Multi-tenant.** Every product, order and channel belongs to the signed-in user. Other users' IDs return 404.
 - **Account protection.** Signup and login are rate limited per IP, changes per account, throwaway email domains are refused, and connecting a channel needs a verified email address.
 - **Demo mode.** "Try the demo" creates a private sample account, so nobody has to sign up to look around.
@@ -29,10 +30,12 @@ Inventory and order hub for sellers who list the same products on several sales 
 ```mermaid
 flowchart LR
     UI[React dashboard] -->|REST + JWT| API[Spring Boot API]
-    CH[Sales channel webhook] -->|POST /orders| API
+    CH[Sales channel] -->|POST /orders| API
+    SH[Shopify] -->|signed orders/create webhook| API
     API -->|reserve, release, ship| DB[(PostgreSQL)]
     W[Sync worker] -->|claim due listings| DB
-    W -->|push available qty| MC[Shopify / Amazon / eBay<br/>simulated]
+    W -->|inventorySetQuantities| SH
+    W -->|push available qty| MC[Amazon / eBay<br/>simulated]
 ```
 
 ### Reserving stock
@@ -69,7 +72,16 @@ Each product has one row in `channel_listings` per connected channel.
 3. It pushes the quantity to the channel outside any transaction, then records the `dirty_seq` it pushed. The listing is marked synced only if `dirty_seq` hasn't moved since the claim; otherwise it goes out again.
 4. Failed pushes retry after 2, 4, 8... seconds (capped at 5 minutes) and are marked failed after six attempts. They can be retried from the UI.
 
-Ten stock changes in a row become one push of the latest number. A worker that crashes mid-push loses its 30-second claim, and the listing becomes due again. Channels are simulated by `MockChannelClient`, which fails 10% of pushes on purpose so retries are visible.
+Ten stock changes in a row become one push of the latest number. A worker that crashes mid-push loses its 30-second claim, and the listing becomes due again.
+
+### Shopify
+
+One deployment connects to one Shopify store, owned by the account named in `SHOPIFY_OWNER_EMAIL`. That account's Shopify pushes go to the real store; every other account's Shopify channel, and Amazon and eBay for everyone, go to `MockChannelClient`, which fails 10% of pushes on purpose so retries are visible. Without the Shopify variables, everything is simulated.
+
+- **Pushing stock.** `ShopifyChannelClient` finds the variant by SKU and the store's location, then sets the `available` quantity with `inventorySetQuantities` (API version pinned to `2026-10`). Each push carries its own idempotency key, reused if it's resent after throttling.
+- **Throttling.** A `429` waits for `Retry-After`, and a `THROTTLED` error waits until Shopify's cost bucket has refilled enough, up to 10 seconds twice. After that, and for every other error, the push fails and the worker's backoff takes over.
+- **Credentials.** The app asks for its own 24-hour access token with its client ID and secret (the client credentials grant) and gets a new one before it runs out.
+- **Orders.** `POST /webhooks/shopify/orders-create` checks `X-Shopify-Hmac-Sha256` (HMAC-SHA256 of the raw body with the app secret, compared in constant time) before parsing, then places the order with Shopify's order ID as `externalOrderId`. Line items with unknown SKUs are skipped and recorded in `unmatched_order_items`. Once the signature is valid the answer is `200` even for an order rejected for lack of stock, since Shopify would otherwise retry it for days.
 
 ### Accounts
 
@@ -80,7 +92,7 @@ Ten stock changes in a row become one push of the latest number. A worker that c
 
 ## API
 
-All endpoints except `/auth/*` and `/actuator/health` need `Authorization: Bearer <token>` from `/auth/login`. Errors use one shape: `{ status, error, message, fieldErrors }`.
+All endpoints except `/auth/*`, `/actuator/health` and the Shopify webhook need `Authorization: Bearer <token>` from `/auth/login`. Errors use one shape: `{ status, error, message, fieldErrors }`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -103,6 +115,7 @@ All endpoints except `/auth/*` and `/actuator/health` need `Authorization: Beare
 | `PUT` | `/channels/{channel}` | Connect `SHOPIFY`, `AMAZON` or `EBAY` (needs a verified email) |
 | `DELETE` | `/channels/{channel}` | Disconnect |
 | `POST` | `/channels/{channel}/retry` | Retry failed pushes |
+| `POST` | `/webhooks/shopify/orders-create` | Shopify order webhook (signed with the app secret, no JWT) |
 
 ## Running locally
 
@@ -132,6 +145,7 @@ The `dev` profile supplies a development JWT secret and points email at Mailpit.
 | `APP_URL` | `http://localhost:5173` | Frontend address: verification links point to it, and it's the only origin allowed to call the API (CORS) |
 | `MAIL_FROM` | `StockSync <no-reply@stocksync.dev>` | Sender of verification emails |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | unset | SMTP server. Without a host, verification links are written to the log instead of emailed |
+| `SHOPIFY_SHOP`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_API_SECRET`, `SHOPIFY_OWNER_EMAIL` | unset | A real Shopify store, its app's credentials, and the StockSync account it belongs to. All four or none; see [docs/shopify.md](docs/shopify.md) |
 
 ## Tests
 
@@ -162,7 +176,8 @@ Render's free instance sleeps after 15 minutes without traffic, so the first req
 
 ## Limits
 
-- Channels are simulated. A real integration would need one client per marketplace API, plus OAuth.
+- Shopify is real, Amazon and eBay are simulated. Amazon's SP-API needs a paid seller account.
+- One deployment connects to one Shopify store, for one account, and uses the store's first location. Supporting many sellers would need Shopify's OAuth install flow and a token per shop.
 - Each product has one stock count; there are no warehouses or locations.
 - The JWT lives in `localStorage` and lasts an hour, with no refresh token. An httpOnly cookie would resist XSS better.
 - The dashboard loads the 50 newest orders, and its open-order counts come from those. Older orders are reachable through the API's `page` parameter.
@@ -180,6 +195,7 @@ backend/src/main/java/com/stocksync/stocksync/
   inventory/   atomic reserve, release, ship and set-stock queries
   order/       placing, fulfilling and cancelling orders
   sync/        channel connections, sync worker, mock channel client
+  shopify/     Shopify client, access tokens and order webhook
   common/      error responses
 backend/src/main/resources/db/migration/   Flyway migrations
 frontend/src/  React dashboard (api.ts is the API client)
