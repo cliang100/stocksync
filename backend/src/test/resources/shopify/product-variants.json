@@ -1,0 +1,17 @@
+{
+  "data": {
+    "productVariants": {
+      "nodes": [
+        { "sku": "MUG-RED-12", "inventoryItem": { "id": "gid://shopify/InventoryItem/30322696" } },
+        { "sku": "MUG-RED", "inventoryItem": { "id": "gid://shopify/InventoryItem/30322695" } }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 12,
+      "actualQueryCost": 4,
+      "throttleStatus": { "maximumAvailable": 2000.0, "currentlyAvailable": 1993, "restoreRate": 100.0 }
+    }
+  }
+}

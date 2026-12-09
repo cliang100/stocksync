@@ -1,0 +1,16 @@
+{
+  "data": {
+    "locations": {
+      "nodes": [
+        { "id": "gid://shopify/Location/124656943" }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 3,
+      "actualQueryCost": 3,
+      "throttleStatus": { "maximumAvailable": 2000.0, "currentlyAvailable": 1997, "restoreRate": 100.0 }
+    }
+  }
+}

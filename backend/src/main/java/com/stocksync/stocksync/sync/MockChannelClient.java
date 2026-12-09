@@ -8,10 +8,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Stands in for the Shopify, Amazon and eBay APIs. It fails a share of pushes on purpose so
- * retries can be seen working.
+ * Stands in for the Amazon and eBay APIs, and for Shopify on every account but the store owner's.
+ * It fails a share of pushes on purpose so retries can be seen working.
  */
-// shortcut: no real marketplace APIs; replace with one client per channel when integrating
+// shortcut: Amazon and eBay have no real client; each needs one, plus OAuth, to go live
 @Component
 public class MockChannelClient implements ChannelClient {
 
