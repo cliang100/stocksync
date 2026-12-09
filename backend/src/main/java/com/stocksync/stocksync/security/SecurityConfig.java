@@ -72,7 +72,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(@Value("${stocksync.app-url}") String appUrl) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of(appUrl));
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cors.setExposedHeaders(List.of("Retry-After"));
         cors.setMaxAge(Duration.ofHours(1));

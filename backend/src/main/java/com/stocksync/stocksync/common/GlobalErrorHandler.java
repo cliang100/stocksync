@@ -3,6 +3,7 @@ package com.stocksync.stocksync.common;
 import com.stocksync.stocksync.order.OrderNotConfirmedException;
 import com.stocksync.stocksync.order.OrderNotFoundException;
 import com.stocksync.stocksync.product.DuplicateSkuException;
+import com.stocksync.stocksync.product.ProductHasOpenOrdersException;
 import com.stocksync.stocksync.product.ProductNotFoundException;
 import com.stocksync.stocksync.product.StockBelowReservedException;
 import com.stocksync.stocksync.user.EmailNotVerifiedException;
@@ -54,7 +55,8 @@ public class GlobalErrorHandler {
         return ErrorResponse.entity(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler({DuplicateSkuException.class, StockBelowReservedException.class, OrderNotConfirmedException.class})
+    @ExceptionHandler({DuplicateSkuException.class, StockBelowReservedException.class, OrderNotConfirmedException.class,
+            ProductHasOpenOrdersException.class})
     public ResponseEntity<ErrorResponse> handleConflict(RuntimeException ex) {
         return ErrorResponse.entity(HttpStatus.CONFLICT, ex.getMessage());
     }

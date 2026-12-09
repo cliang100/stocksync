@@ -65,6 +65,11 @@ public class ChannelSyncRepository {
                 new MapSqlParameterSource("owner", ownerId).addValue("product", productId));
     }
 
+    public void removeProduct(long productId) {
+        jdbc.update("DELETE FROM channel_listings WHERE product_id = :product",
+                new MapSqlParameterSource("product", productId));
+    }
+
     /** Call in the same transaction as the stock change, so the change and the need to push commit together. */
     public void markDirty(Collection<Long> productIds) {
         if (productIds.isEmpty()) {

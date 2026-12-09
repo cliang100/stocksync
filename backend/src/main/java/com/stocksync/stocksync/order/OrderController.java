@@ -97,7 +97,8 @@ public class OrderController {
                 .collect(Collectors.groupingBy(
                         item -> item.getOrder().getId(),
                         Collectors.mapping(
-                                item -> new OrderItemResponse(item.getId(), item.getProduct().getId(), item.getQuantity()),
+                                item -> new OrderItemResponse(item.getId(),
+                                        item.getProduct() == null ? null : item.getProduct().getId(), item.getQuantity()),
                                 Collectors.toList())));
 
         return orders.stream()

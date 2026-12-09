@@ -34,5 +34,10 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
             + "WHERE i.productId = :productId AND i.reserved >= :qty")
     int ship(@Param("productId") Long productId, @Param("qty") int qty);
 
+    // Conditional, so a reservation can't land between checking and deleting: it waits on the row lock, then finds no row.
+    @Modifying(clearAutomatically = true)
+    @Query("DELETE FROM Inventory i WHERE i.productId = :productId AND i.reserved = 0")
+    int deleteIfUnreserved(@Param("productId") Long productId);
+
     List<Inventory> findByProductIdIn(List<Long> productIds);
 }

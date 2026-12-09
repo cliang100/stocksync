@@ -9,6 +9,7 @@ Inventory and order hub for sellers who list the same products on several sales 
 - **No overselling.** An order reserves stock for all of its items in one transaction, or none of them. Tested with 200 concurrent buyers racing for 500 units ([load test](loadtest/README.md)).
 - **Idempotent orders.** Channels retry webhooks. Sending the same `(channel, externalOrderId)` again returns the original order instead of reserving twice.
 - **Order lifecycle.** Confirmed orders can be fulfilled (the units leave on-hand stock) or cancelled (the reservation is released).
+- **Product editing.** Rename a product or change its SKU, or delete it once no open order holds its stock. Past orders keep their items and quantities.
 - **Channel sync.** Connect Shopify, Amazon or eBay, and a background worker keeps each one showing the right available quantity, with retries and backoff when a channel fails. Shopify is a real integration through the Admin GraphQL API ([setup](docs/shopify.md)); Amazon and eBay are simulated.
 - **Shopify orders.** A signed `orders/create` webhook places the order through the same idempotent path, so Shopify's retries never reserve twice.
 - **Multi-tenant.** Every product, order and channel belongs to the signed-in user. Other users' IDs return 404.
@@ -85,7 +86,7 @@ One deployment connects to one Shopify store, owned by the account named in `SHO
 
 ### Accounts
 
-- **Rate limits.** 5 signups an hour and 10 logins a minute per IP address, and 120 changes (POST, PUT, DELETE) a minute per signed-in account, so a script on a free demo account can't flood the database. Over that, the API answers `429` with `Retry-After`. Counts are fixed windows kept in memory.
+- **Rate limits.** 5 signups an hour and 10 logins a minute per IP address, and 120 changes (POST, PUT, PATCH, DELETE) a minute per signed-in account, so a script on a free demo account can't flood the database. Over that, the API answers `429` with `Retry-After`. Counts are fixed windows kept in memory.
 - **Disposable emails.** Signup refuses addresses at about 40 common throwaway providers, and their subdomains.
 - **Email verification.** Signup emails a one-time link that lasts 24 hours. Only a SHA-256 hash of the token is stored, so a database leak doesn't expose working links. New accounts can sign in and look around right away, like Slack or GitHub, but connecting a sales channel returns `403` until the address is verified. Verification emails can be resent 3 times an hour, and each resend replaces the old link.
 - **Demo accounts** are created by the server (`POST /auth/demo`) and start out verified, since there's no inbox behind them. A job deletes each one, with everything in it, a day later.
@@ -106,6 +107,8 @@ All endpoints except `/auth/*`, `/actuator/health` and the Shopify webhook need 
 | `POST` | `/products` | Create a product with starting stock |
 | `GET` | `/products/{id}` | Get one product |
 | `PUT` | `/products/{id}/stock` | Set on-hand stock (409 if below reserved) |
+| `PATCH` | `/products/{id}` | Change the name or SKU (409 if the SKU is taken; a new SKU is pushed to every channel) |
+| `DELETE` | `/products/{id}` | Delete a product with its stock and listings (409 while open orders hold some of it) |
 | `POST` | `/orders` | Place an order (see responses above) |
 | `GET` | `/orders?page=&size=` | List orders, newest first |
 | `GET` | `/orders/{id}` | Get one order |
