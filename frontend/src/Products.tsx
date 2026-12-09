@@ -17,6 +17,7 @@ interface Props {
 export default function Products({ data, refresh }: Props) {
   const connected = data.channels.filter(c => c.connected)
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<Product | null>(null)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const shown = data.products.filter(p => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
@@ -36,6 +37,9 @@ export default function Products({ data, refresh }: Props) {
       <Totals data={data} />
       <Drawer open={adding} title="Add product" onClose={() => setAdding(false)}>
         <AddProduct refresh={refresh} onAdded={() => setAdding(false)} />
+      </Drawer>
+      <Drawer open={editing !== null} title="Edit product" onClose={() => setEditing(null)}>
+        {editing && <EditProduct key={editing.id} product={editing} refresh={refresh} onDone={() => setEditing(null)} />}
       </Drawer>
       <div className="split">
         <div className="split-main">
@@ -66,7 +70,7 @@ export default function Products({ data, refresh }: Props) {
                         <div className="product">
                           <span className={`thumb ${tone(p.sku)}`} aria-hidden="true">{initials(p.name)}</span>
                           <div>
-                            <div className="strong">{p.name}</div>
+                            <button className="link strong" title="Edit or delete" onClick={() => setEditing(p)}>{p.name}</button>
                             <div className="mono muted">{p.sku}</div>
                           </div>
                         </div>
@@ -203,6 +207,54 @@ function StockCell({ product, refresh }: { product: Product; refresh: () => Prom
       />
       <button className="small" disabled={busy}>Save</button>
       {error && <span className="error">{error}</span>}
+    </form>
+  )
+}
+
+function EditProduct({ product, refresh, onDone }: { product: Product; refresh: () => Promise<void>; onDone: () => void }) {
+  const [sku, setSku] = useState(product.sku)
+  const [name, setName] = useState(product.name)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true)
+    try {
+      await action()
+      onDone()
+      await refresh()
+    } catch (err) {
+      const fields = err instanceof ApiError && err.fieldErrors
+      setError(fields ? Object.values(fields).join('. ') : (err as Error).message)
+      setConfirming(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function save(e: FormEvent) {
+    e.preventDefault()
+    run(() => api.updateProduct(product.id, sku.trim(), name.trim()))
+  }
+
+  return (
+    <form className="stack" onSubmit={save}>
+      <label>SKU<input required maxLength={64} value={sku} onChange={e => setSku(e.target.value)} /></label>
+      <label>Name<input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>Save</button>
+      {confirming ? (
+        <div className="confirm" role="group" aria-label="Confirm delete">
+          <p>Delete {product.sku}? Its stock count and channel listings go with it. Past orders keep their quantities.</p>
+          <div className="confirm-actions">
+            <button type="button" className="danger" disabled={busy} onClick={() => run(() => api.deleteProduct(product.id))}>Delete product</button>
+            <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Keep it</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="subtle" disabled={busy} onClick={() => { setError(''); setConfirming(true) }}>Delete…</button>
+      )}
     </form>
   )
 }

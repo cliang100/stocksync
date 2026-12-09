@@ -116,6 +116,33 @@ Questions for the owner:
   sends one order (the PR #4 fix).
 - `src/test-setup.ts` gives jsdom's `<dialog>` the `showModal`/`close` methods `Drawer` calls.
 
+### 5. Product rename and delete: done
+
+- `PATCH /products/{id}` changes the name and/or SKU (fields left out stay as they are; blank is a
+  400). A taken SKU is a 409 through the existing unique constraint. A new SKU marks the product's
+  listings dirty, since channels find the listing by SKU.
+- `DELETE /products/{id}` runs in one transaction: a conditional
+  `DELETE FROM inventory ... WHERE reserved = 0` (so a concurrent reservation either lands first and
+  makes this a 409, or waits on the row lock and finds no row), then the channel listings, then the
+  product. Another user's product is a 404 for both.
+- CORS now allows `PATCH`.
+- Frontend: clicking a product's name opens an "Edit product" drawer (the same `Drawer` component
+  as "Add product") with SKU and name, and a Delete button that asks for confirmation first. A 409
+  shows the server's reason.
+- Tests: `ProductEditTests` (8, MockMvc) and three Vitest cases in `Products.test.tsx`.
+
+Decisions:
+
+- **Past orders keep their items.** `order_items.product_id` was already nullable, so deleting sets
+  it to NULL on those rows rather than deleting order history or refusing the delete. The API
+  returns `productId: null` and the UI says "deleted product". The SKU becomes free to reuse.
+- **No soft delete.** The plan asked for removal, and a soft delete would have touched every query.
+
+Questions for the owner:
+
+- Deleting a product leaves its last pushed quantity on the real Shopify store. Should a delete push
+  0 first, or is that the seller's business on Shopify?
+
 ## How to run
 
 ```bash

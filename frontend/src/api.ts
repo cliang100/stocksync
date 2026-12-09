@@ -32,7 +32,8 @@ export interface Order {
   status: 'CONFIRMED' | 'REJECTED' | 'FULFILLED' | 'CANCELLED'
   createdAt: string
   updatedAt: string | null
-  items: { id: number; productId: number; quantity: number }[]
+  // productId is null once the product has been deleted
+  items: { id: number; productId: number | null; quantity: number }[]
 }
 
 export interface Account {
@@ -107,6 +108,8 @@ export const api = {
   products: () => request<Product[]>('GET', '/products'),
   createProduct: (sku: string, name: string, onHand: number) => request<Product>('POST', '/products', { sku, name, onHand }),
   setStock: (id: number, onHand: number) => request<Product>('PUT', `/products/${id}/stock`, { onHand }),
+  updateProduct: (id: number, sku: string, name: string) => request<Product>('PATCH', `/products/${id}`, { sku, name }),
+  deleteProduct: (id: number) => request<void>('DELETE', `/products/${id}`),
 
   orders: () => request<Order[]>('GET', '/orders?size=50'),
   placeOrder: (channel: string, externalOrderId: string, items: { productId: number; quantity: number }[]) =>

@@ -10,3 +10,10 @@ export function ago(iso: string, now = Date.now()) {
   if (hours > -24) return relative.format(hours, 'hour')
   return relative.format(Math.round(seconds / 86400), 'day')
 }
+
+// "2 × MUG-BLK, 1 × TEE-M". Items of a deleted product have no productId left.
+export function itemsText(items: { productId: number | null; quantity: number }[], skuById: Map<number, string>) {
+  return items
+    .map(i => `${i.quantity} × ${i.productId === null ? 'deleted product' : skuById.get(i.productId) ?? `#${i.productId}`}`)
+    .join(', ')
+}

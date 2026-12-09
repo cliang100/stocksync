@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago } from './format'
+import { ago, itemsText } from './format'
 
 const now = Date.parse('2026-12-01T12:00:00Z')
 const before = (seconds: number) => new Date(now - seconds * 1000).toISOString()
@@ -19,5 +19,14 @@ describe('ago', () => {
     expect(ago(before(86399), now)).toBe('yesterday')
     expect(ago(before(86400), now)).toBe('yesterday')
     expect(ago(before(3 * 86400), now)).toBe('3 days ago')
+  })
+})
+
+describe('itemsText', () => {
+  it('names items by SKU, and says when a product is gone', () => {
+    const skuById = new Map([[1, 'MUG-BLK']])
+
+    expect(itemsText([{ productId: 1, quantity: 2 }, { productId: 9, quantity: 1 }, { productId: null, quantity: 3 }], skuById))
+      .toBe('2 × MUG-BLK, 1 × #9, 3 × deleted product')
   })
 })

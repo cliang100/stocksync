@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, CHANNEL_NAMES, type Order } from './api'
 import type { Data } from './App'
 import Drawer from './Drawer'
+import { itemsText } from './format'
 
 const placed = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -66,7 +67,7 @@ export default function Orders({ data, refresh }: Props) {
                   <td>
                     {o.items.length === 0
                       ? <span className="muted">—</span>
-                      : o.items.map(i => `${i.quantity} × ${skuById.get(i.productId) ?? `#${i.productId}`}`).join(', ')}
+                      : itemsText(o.items, skuById)}
                   </td>
                   <td><span className={`status ${o.status.toLowerCase()}`}>{o.status[0] + o.status.slice(1).toLowerCase()}</span></td>
                   <td className="muted">{placed.format(new Date(o.createdAt))}</td>

@@ -73,8 +73,8 @@ the store and the app are in different organizations.
 3. Within a few seconds each product's Shopify status turns **synced**, and the store admin shows
    the new quantity at the store's first location, with the reason "Inventory correction".
 
-A failed push shows its reason in the product drawer, for example "No Shopify variant has SKU
-MUG-RED", and is retried with backoff like any other channel.
+A failed push shows its reason when you hover over the product's Shopify status, for example "No
+Shopify variant has SKU MUG-RED", and is retried with backoff like any other channel.
 
 ## 5. Receive orders
 
