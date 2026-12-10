@@ -4,6 +4,7 @@ import Login from './Login'
 import Products from './Products'
 import Orders from './Orders'
 import Channels from './Channels'
+import { currentTheme, setTheme } from './theme'
 
 type Tab = 'products' | 'orders' | 'channels'
 const POLL_MS = 3000
@@ -131,6 +132,7 @@ function App() {
           ))}
         </nav>
         <div className="account">
+          <ThemeToggle />
           {data && <span className="email" title={data.account.email}>{data.account.email}</span>}
           <button className="link" onClick={signOut}>Sign out</button>
         </div>
@@ -179,6 +181,22 @@ function Icon({ d }: { d: string }) {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={d} />
     </svg>
+  )
+}
+
+function ThemeToggle() {
+  const [theme, set] = useState(currentTheme)
+  function flip() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    set(next)
+  }
+  return (
+    <button className="theme-toggle" aria-pressed={theme === 'dark'} onClick={flip}>
+      <Icon d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+      Dark mode
+      <span className="switch" aria-hidden="true" />
+    </button>
   )
 }
 

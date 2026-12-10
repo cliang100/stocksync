@@ -48,7 +48,7 @@
   --ebay: #3267d6;
   --pos: #8b8799;
   --shadow: 0 1px 3px rgba(29, 27, 46, 0.06);
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
@@ -56,36 +56,36 @@
   background: var(--bg);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15141d;
-    --surface: #1e1c29;
-    --text: #ecebf5;
-    --muted: #a29eb9;
-    --border: #2e2b3d;
-    --accent: #9a88f5;
-    --accent-text: #15122b;
-    --ok: #7fdcae;
-    --ok-bg: #173a2c;
-    --warn: #f5b083;
-    --warn-bg: #3d2719;
-    --bad: #f59a90;
-    --bad-bg: #43201d;
-    --info: #8cc4f0;
-    --info-bg: #17324b;
-    --lilac: #b9abff;
-    --lilac-bg: #2c2752;
-    --neutral-bg: #2a2838;
-    --sidebar-bg: #1a1925;
-    --sidebar-text: #d4d1e6;
-    --sidebar-muted: #a29eb9;
-    --sidebar-hover: rgba(255, 255, 255, 0.06);
-    --sidebar-active: #2a2838;
-    --available: #3a9e70;
-    --reserved: #e08a52;
-    --amazon: #4a5b70;
-    --shadow: none;
-  }
+/* Set by public/theme.js from the saved choice, else the system setting. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15141d;
+  --surface: #1e1c29;
+  --text: #ecebf5;
+  --muted: #a29eb9;
+  --border: #2e2b3d;
+  --accent: #9a88f5;
+  --accent-text: #15122b;
+  --ok: #7fdcae;
+  --ok-bg: #173a2c;
+  --warn: #f5b083;
+  --warn-bg: #3d2719;
+  --bad: #f59a90;
+  --bad-bg: #43201d;
+  --info: #8cc4f0;
+  --info-bg: #17324b;
+  --lilac: #b9abff;
+  --lilac-bg: #2c2752;
+  --neutral-bg: #2a2838;
+  --sidebar-bg: #1a1925;
+  --sidebar-text: #d4d1e6;
+  --sidebar-muted: #a29eb9;
+  --sidebar-hover: rgba(255, 255, 255, 0.06);
+  --sidebar-active: #2a2838;
+  --available: #3a9e70;
+  --reserved: #e08a52;
+  --amazon: #4a5b70;
+  --shadow: none;
 }
 
 * { box-sizing: border-box; }
@@ -239,6 +239,12 @@ button.icon { border: none; background: none; font-size: 1.4rem; line-height: 1;
 .account { margin-top: auto; padding: 0 10px; display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; }
 .account .email { color: var(--sidebar-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar button.link { align-self: flex-start; }
+.theme-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 0; border: none; background: none; color: var(--sidebar-text); cursor: pointer; }
+.theme-toggle .switch { position: relative; width: 30px; height: 18px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 45%, transparent); transition: background 0.2s; }
+.theme-toggle .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: translate 0.2s; }
+.theme-toggle[aria-pressed="true"] .switch { background: var(--accent); }
+.theme-toggle[aria-pressed="true"] .switch::after { translate: 12px 0; }
+@media (prefers-reduced-motion: reduce) { .theme-toggle .switch, .theme-toggle .switch::after { transition: none; } }
 .content { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 32px; }
 
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); }
