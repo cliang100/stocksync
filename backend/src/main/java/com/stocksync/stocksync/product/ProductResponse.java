@@ -13,7 +13,6 @@ public record ProductResponse(
     List<ListingStatus> listings
 ) {
 
-    /** What one channel shows for this product, and whether it's caught up. */
     public record ListingStatus(String channel, String status, Integer syncedQuantity, OffsetDateTime syncedAt, String lastError) {
     }
 }

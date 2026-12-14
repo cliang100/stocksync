@@ -111,7 +111,6 @@ public class ProductService {
                 listingsByProduct(List.of(id)).getOrDefault(id, List.of()));
     }
 
-    /** Removes the product with its stock and listings, unless open orders still hold some of it. */
     @Transactional
     public void deleteProduct(Long id, Long ownerId) {
         Product product = productRepository.findByIdAndOwnerId(id, ownerId)

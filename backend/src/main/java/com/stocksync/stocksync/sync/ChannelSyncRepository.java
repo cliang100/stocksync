@@ -57,7 +57,6 @@ public class ChannelSyncRepository {
         jdbc.update("DELETE FROM channel_connections WHERE owner_id = :owner AND channel = :channel", params);
     }
 
-    /** Creates a pending listing on every connected channel for a new product. */
     public void addProduct(long ownerId, long productId) {
         jdbc.update("""
                 INSERT INTO channel_listings (product_id, channel)
