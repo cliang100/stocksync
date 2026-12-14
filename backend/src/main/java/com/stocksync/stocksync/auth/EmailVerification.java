@@ -15,7 +15,6 @@ import java.util.HexFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** One-time links that prove a user owns their email address. */
 @Service
 public class EmailVerification {
 
